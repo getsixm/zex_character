@@ -16,7 +16,7 @@ Config = {
   SwimwearTab = false,   -- true: swimwear has its own tab. false: it stays with the whole outfits
   MorePieces = false,    -- true: 323 more clothes (more_fits.lua), not all looked at yet
 
-  -- The player changes their character. Radius: metres around Config.Start of zexframework. Anywhere: the ranks that can do it everywhere.
+  -- The player changes their character. Radius: metres around the arrival point of zexframework. Anywhere: the ranks that can do it everywhere.
   Change = { Enabled = true, Command = 'perso', Radius = 15.0, Anywhere = { 'admin', 'superadmin', 'owner' } },
 
   -- /character <player>: the staff asks a player to make their whole character again. Only with zexframework.

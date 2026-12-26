@@ -317,6 +317,93 @@ end
 function Undress.IsBusy() return busy end
 
 function Undress.Setup(t) tools = t end
+
+-- What the game itself knocks off: a hit, a fall, a crash. The server has to know (fallen_server.lua), or they come back with it, and it
+-- would be there twice. Nobody asked for a change, and the piece is gone at two looks: it fell.
+local FALLS = { 'hat', 'glasses', 'mask' }
+local seen          -- the last look: { worn, count, turn, model, gone = { slot = looks } }
+local function fell(slot, pieces)
+  Undress.turn = Undress.turn + 1
+  local mine, model = Undress.turn, Look.Model()
+  local function gone() return stopped or Undress.turn ~= mine or Look.Model() ~= model end
+  local off = copy(aside)
+  off[slot] = writeAll(pieces)
+  local r = save(off, under, gone)
+  if gone() or not r then return end
+  kept = { aside = r.off or {}, under = r.under or '' }
+  aside, under = copy(kept.aside), kept.under
+  -- The real one, if this ZexM finds it: it is what lies there, instead of an object that looks like it.
+  local piece = select(2, next(pieces))
+  local object = SixM.GetFallenClothing and SixM.GetFallenClothing(piece.variant .. piece.object, 30.0) or 0
+  if object ~= 0 then pcall(function() exports.zex_inventory:ShowFallen('worn_' .. slot, object) end) end
+  local l = tools.ask('fell', { slot = slot }, 5000)
+  if l and l.left and not gone() then
+    kept = { aside = l.off or {}, under = kept.under }
+    aside = copy(kept.aside)
+  end
+  print(('zex_character: %s fell off%s'):format(slot, l and l.left and '' or ', it is kept as taken off'))
+end
+local function lookForFallen()
+  if GetConvarInt('6m_ramasser_habits', 0) ~= 1 or type(SixM.GetPlayerOutfitChange) ~= 'function' then seen = nil return end
+  if busy or not own or not Look.Can() or not tools.free() or tools.vestBusy() or SixM.GetPlayerOutfitState() == 'en cours' then seen = nil return end
+  forgetUniform()
+  local worn, count, model = Look.Worn(0), changes(), Look.Model()
+  if not next(worn) then return end
+  if uniform or isForeign(worn) then seen = nil return end
+  if not seen or seen.count ~= count or seen.turn ~= Undress.turn or seen.model ~= model then
+    seen = { worn = worn, count = count, turn = Undress.turn, model = model, gone = {} }
+    return
+  end
+  -- Anything else gone with it: the clothes are being read, or changed by something unknown.
+  for place in pairs(seen.worn) do
+    local slot = slotOf[place]
+    if not worn[place] and slot and slot ~= 'hat' and slot ~= 'glasses' and slot ~= 'mask' then seen = nil return end
+  end
+  local waits = false
+  for _, slot in ipairs(FALLS) do
+    if isOn(seen.worn, slot) and not isOn(worn, slot) and not aside[slot] then
+      seen.gone[slot] = (seen.gone[slot] or 0) + 1
+      if seen.gone[slot] >= 2 then
+        local pieces = {}
+        for place, piece in pairs(seen.worn) do if slotOf[place] == slot then pieces[place] = piece end end
+        seen, busy = nil, true
+        local ran, why = pcall(fell, slot, pieces)
+        busy = false
+        if not ran then print(('^1zex_character (%s fell): %s^7'):format(slot, tostring(why))) end
+        return
+      end
+      waits = true
+    else seen.gone[slot] = nil end
+  end
+  if not waits then seen.worn = worn end
+end
+CreateThread(function()
+  while not stopped do
+    Wait(1000)
+    if tools then lookForFallen() end
+  end
+end)
+
+-- An item that is a piece (fallen_server.lua): it is "taken off" at the server already, and goes on like any other.
+RegisterNetEvent('zex_character:piece', function(n, slot, text)
+  CreateThread(function()
+    local limit = GetGameTimer() + 10000
+    while busy and GetGameTimer() < limit do Wait(100) end
+    forgetUniform()
+    local ok, why = false, 'wait'
+    if not busy and not uniform and isOn(Look.Worn(0), slot) then why = 'does_not_fit'
+    elseif not busy and not uniform then
+      aside[slot], kept.aside[slot] = text, text
+      for _, piece in pairs(readAll(text)) do if own then own[piece.object] = true end end
+      ok, why = Undress.Do('on', slot, true)
+    end
+    local r = tools.ask('pieceDone', { n = n, ok = ok, why = why }, 5000)
+    if r and not uniform then
+      kept.aside = r.off or {}
+      aside = copy(kept.aside)
+    end
+  end)
+end)
 AddEventHandler('onResourceStop', function(name) if name == GetCurrentResourceName() then stopped = true end end)
 
 function Undress.CanByHand()

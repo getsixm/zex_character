@@ -51,6 +51,7 @@ end
 -- the player's game: a piece the server does not have stays out, and its slot does not change. Only the style of a piece is theirs.
 -- Returns { kept = true, off, under }, { kept = false }, or { wait = true }: not now, ask again.
 function Calls.undress(src, d)
+  if IsPlain(src) then return { kept = false } end
   if IsOnScreen(src) or IsTakingPhotos(src) then return { wait = true } end
   local found, _, old = ReadCharacter(src)
   if not found or not old or type(d) ~= 'table' or d.model ~= old.model then return { kept = false } end

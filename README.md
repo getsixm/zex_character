@@ -2,7 +2,7 @@
 
 The character of each player: identity, then model, body, hair, clothes and accessories. Made the first time they join, kept in the database. After that, they come back with the same character and the same clothes, and nothing is asked.
 
-A resource for [ZexM](https://getzexm.com) servers. Version `0.8.0`, the one that comes with ZexM 0.4.3. It is public and you can modify it: see [the license](#license).
+A resource for [ZexM](https://getzexm.com) servers. Version `0.8.0`, the one that comes with ZexM 0.4.4. It is public and you can modify it: see [the license](#license).
 
 > [!WARNING]
 > The ZEX resources are still in beta. Names and settings can change between two versions.
@@ -43,16 +43,19 @@ The loading screen stays until the player has their own character, in the clothe
 |---|---|
 | the character is ready | the loading screen goes |
 | no character yet | the creation, behind the same screen |
-| the database does not answer | after two tries, the screen says it, and that the character is not lost. Nothing is created, nothing is erased |
-| the database is slow but answers | the loading screen stays, up to two minutes once the world is loaded, then says the same |
+| the database does not answer | after two tries, they enter with the person the game gave them, and are told that theirs is not lost. It is asked for again until it comes. Nothing is created, nothing is erased |
+| the database is slow but answers | the loading screen stays, up to two minutes once the world is loaded, then the same |
 | the server does not answer | the same after three tries of 20 seconds |
-| the game did not load the model or the clothes | after two tries, the screen says which one. The time only counts once the world is loaded: a slow PC is not a failure |
+| the game did not put the clothes on | they enter in those of the model, and are told. What is kept does not change |
+| the game did not load the person | they enter with the one they have, and are told. Theirs is asked for again six times in eight minutes, never in a vehicle or in front of a screen. For a first character, the creation opens |
 
-In every case they choose on that screen: try again, or leave. With a ZexM that does not have `HoldArrival`, nothing is held: the loading screen goes by itself, and the character comes as soon as the database answers.
+Nobody is sent back to the launcher for their character. The time only counts once the world is loaded: a slow PC is not a failure. Saving on the character screen without changing anything never replaces the character that is kept. With a ZexM that does not have `HoldArrival`, nothing is held: the loading screen goes by itself, and the character comes as soon as the database answers.
 
 When saving, the clothes are read with `ZexM.ReadPlayerOutfit`. Clothes that are still changing are not kept, and empty or half read clothes never replace good ones: the player is asked to wait and save again.
 
 The clothes are watched for about 9 seconds after they are saved, and after each arrival: the game can take them off again. They are then asked again, twice at most. If they still do not stay, the player is told, what is kept does not change, and saving without changing anything keeps it too. A change asked by another resource during that time, even a piece taken off, is never undone (`ZexM.GetPlayerOutfitChange`).
+
+`set 6m_ramasser_habits 1` in `config.cfg` (off as delivered, needs `zexframework`): a hat, glasses or a mask that the game knocks off lies on the ground as an item, the very piece with its color, and leaves the clothes kept. Its owner picks it up: it goes back on. Someone else: it stays an item, and using it wears it. The ground is full: it is kept as taken off, never lost.
 
 If another resource puts something else on them during that time, a uniform for example, it is left alone: the console only says it.
 
@@ -156,7 +159,7 @@ add_ace group.admin zex_character.testperso allow
 - `Config.HiddenWith`: pieces hidden on one model or on one head, and clothes that are never worn together.
 - A piece that looks wrong: try it, read its code in the F8 console, copy the list `HiddenPieces` from `defaults.lua` into `config.lua` and add it there.
 
-Texts: `zexframework` has them, in 24 languages: `Config.Language` and `Config.Texts` there. The screen speaks the language of each player (the one of their launcher), else the one of the server. A name can be written in the letters of each of these languages. Colors and corners: the first lines of `page/page.css`. How close and how high the camera is: `Config.Cameras`. Which view each part uses, and the end of the red line: `page/camera.js`.
+Texts: `zexframework` has them, in 24 languages: `Config.Language` and `Config.Texts` there. The screen speaks the language of the server, `Config.Language`, whatever the launcher of a player says. A name can be written in the letters of each of these languages. Colors and corners: the first lines of `page/page.css`. How close and how high the camera is: `Config.Cameras`. Which view each part uses, and the end of the red line: `page/camera.js`.
 
 ## Clothing store and hairdresser
 

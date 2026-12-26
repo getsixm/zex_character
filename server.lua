@@ -6,7 +6,9 @@
 --   late                 their first character, made later: the screen could not be shown when they joined
 local sessions = {}
 local later = {}   -- [player] = true: in the world with a temporary character, nothing is kept
-AddEventHandler('playerDropped', function() sessions[tonumber(source)], later[tonumber(source)] = nil, nil end)
+local plain = {}   -- [player] = the model of the person they entered with, as theirs did not come: nothing of it is ever kept
+function IsPlain(src) return plain[src] ~= nil end
+AddEventHandler('playerDropped', function() sessions[tonumber(source)], later[tonumber(source)], plain[tonumber(source)] = nil, nil, nil end)
 
 function IsOnScreen(src) return sessions[src] ~= nil end   -- for photos_server.lua
 
@@ -17,24 +19,20 @@ Calls = {}   -- also those of photos_server.lua
 -- The game of a player has just started (or this resource has): their character, and what is missing.
 -- It always gets an answer. A database that says nothing is never "no character": nothing is created then.
 -- alive: the database is only slow, it is worth asking again.
-function Calls.load(src, d)
-  if type(d) == 'table' and type(d.lang) == 'string' and #d.lang <= 8 then
-    Languages[src] = d.lang
-    Speaking = LanguageOf(src)
-  end
+function Calls.load(src)
   local alive = false
   CreateThread(function() alive = GetResourceState('zex_sql') == 'started' and exports.zex_sql:GetState() == 'ok' end)
   local read, ok, identity, look, draft = pcall(ReadCharacter, src, 15000)
   if not read then print(('^1zex_character: %s^7'):format(tostring(ok))) end
   if not read or not ok then return { error = 'database', alive = alive, text = T('arrival_database') } end
   local step = not identity and 'identity' or not look and 'character' or nil
-  later[src] = nil
+  later[src], plain[src] = nil, nil
   if not step then ComeBack(src) end
   sessions[src] = step and { identity = not identity, character = true, save = true, first = true } or nil
   local start = not WithZex and not look and not draft and Config.Start or nil
   if start then SixM.AllowPlayerTeleport(src, start.x, start.y, start.z) end
   if look or draft then print(('zex_character: %s (%d): clothes given back at the arrival: %s'):format(GetPlayerName(src) or '?', src, tostring((look or draft).outfit or ''):sub(1, 900))) end
-  return { words = Words(), lang = LanguageOf(src), rules = Rules, zex = WithZex, look = look or draft, start = start,
+  return { words = Words(), lang = Language(), rules = Rules, zex = WithZex, look = look or draft, start = start,
     step = step, first = step and true or nil, identity = identity, name = fullName(identity) }
 end
 
@@ -44,6 +42,16 @@ function Calls.arrived(src) NoteArrival(src) end
 function Calls.notBack(src, d)
   if type(d) ~= 'table' then return end
   local function clean(v, max) return tostring(v or ''):gsub('[%c^]', ' '):sub(1, max) end
+  -- One line for each player let in without their character, and one when it comes: to count them.
+  if d.person == true then
+    if type(d.model) == 'string' then plain[src] = d.model:sub(1, 32):upper() end
+    print(('^3zex_character: %s (%d): entered without their character: %s. What is kept does not change.^7'):format(GetPlayerName(src) or '?', src, clean(d.why, 200)))
+    return true
+  elseif d.back == true then
+    plain[src] = nil
+    print(('zex_character: %s (%d): their character is back'):format(GetPlayerName(src) or '?', src))
+    return true
+  end
   print(('^3zex_character: %s (%d): clothes %s, %s: %s (%s). What is kept does not change.^7'):format(GetPlayerName(src) or '?', src,
     d.when == 'saved' and 'just saved' or 'given back at the arrival', d.other == true and 'then changed by another resource' or 'not worn, the game took them off', clean(d.missing, 400), clean(d.why, 200)))
 end
@@ -92,6 +100,10 @@ function Calls.finish(src, d)
     note(src, d, 0, why)
     return { text = T('wrong_request') }
   end
+  if plain[src] and old and look.model ~= old.model and look.model:upper() == plain[src] then
+    note(src, d, 0, 'this is the temporary person, theirs is still asked for')
+    return { text = T('arrival_later') }
+  end
   if s.shop then look.body = old.body or {} end
   KeepAside(look, old, d.left, d.leftUnder)
   if sessions[src] ~= s then return { text = T('wait') } end
@@ -119,7 +131,7 @@ function Calls.finish(src, d)
   sessions[src] = nil
   ComeBack(src)
   local first = s.first or s.late and s.save
-  if s.save then later[src] = nil end
+  if s.save then later[src], plain[src] = nil, nil end
   if not first then Tell(src, T(s.save and 'changed' or 'test_over'), 'success') end
   if first then TriggerEvent('zex_character:created', src, identity) end
   if s.shop and s.save then TriggerEvent('zex_character:shop', src, s.shop) end
@@ -155,9 +167,7 @@ RegisterNetEvent('zex_character:ask', function(id, name, d)
   local src = source
   if math.type(id) ~= 'integer' or type(name) ~= 'string' or not Calls[name] or busy[src] then return end
   busy[src] = true
-  Speaking = Languages[src] and LanguageOf(src) or nil
   local ok, answer = pcall(Calls[name], src, d)
-  Speaking = nil
   busy[src] = nil
   if not ok then print(('^1zex_character (%s): %s^7'):format(name, tostring(answer))) end
   TriggerClientEvent('zex_character:answer', src, id, ok and answer or nil)

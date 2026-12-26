@@ -779,6 +779,7 @@ local onDeath, checkLater
 -- The clothes the server keeps, as long as the character does not wear them: the game refused them, or took them off again.
 -- What is worn then is not theirs: it never replaces what is kept if they change nothing.
 local notBack = nil
+local without = false   -- they play with another person than theirs
 local neverOn = false   -- the game never put them on: what is worn came with the model, it is no uniform
 local function sayNotBack(text)
   CreateThread(function()
@@ -867,6 +868,8 @@ local function open(d)
         if missing and #missing == 0 then notBack = nil end
         mine.notTheirs = notBack ~= nil
       end
+      -- Not even their person: saving without choosing anything keeps the one they had.
+      mine.notThem = d.look ~= nil and Look.Model() ~= d.look.model and (without or notBack ~= nil and notBack.model == d.look.model)
       if s ~= mine then return end
       s.before = readLook()
     end
@@ -1386,6 +1389,10 @@ onPage('finish', function(_, mine)
   while mine.checking and mine.checking == mine.check and mine.wardrobe and not gone(mine) do Wait(50) end   -- a piece may still be undone
   if not dressAgain(mine) then return { ok = false, text = words.clothes_not_read } end
   if gone(mine) then return { ok = false } end
+  if mine.notThem and mine.before and Look.Model() == mine.before.model then   -- the temporary person: never kept, whatever they wear
+    if not mine.changed then return { ok = true }, leave end
+    return { ok = false, text = words.arrival_later }
+  end
   if not mine.changed then
     waitLook(mine, o)
     look = { model = o.model, outfit = o.outfit, body = Look.body, partial = o.partial }
@@ -1455,7 +1462,7 @@ RegisterNetEvent('zex_character:open', function(d)
   if Survey.running then return TriggerServerEvent('zex_character:refused', 'survey') end
   if Photos.running then return TriggerServerEvent('zex_character:refused', 'photos') end
   Photos.CloseSheet()
-  if Undress.IsBusy() then return TriggerServerEvent('zex_character:refused', 'wait') end
+  if Undress.IsBusy() or dressing then return TriggerServerEvent('zex_character:refused', 'wait') end
   if s or missing or isDead() or IsPedInAnyVehicle(PlayerPedId(), false) then return TriggerServerEvent('zex_character:refused') end
   open(d)
 end)
@@ -1544,15 +1551,75 @@ local function ready()
   if held then SixM.ReleaseArrival(NAME) end
   held = false
 end
--- The loading screen says why, and the player chooses: try again, or leave. Returns false if it was already gone.
-local function failed(reason, text)
+-- The server counts those who enter without their character, and keeps nothing of the person they have meanwhile. Said again
+-- until it answers.
+local function tellWithout(why)
+  local mine = turn
+  without = true
+  CreateThread(function()
+    for _ = 1, 30 do
+      if not without or turn ~= mine or ask('notBack', { person = true, why = why, model = tostring(Look.Model()) }, 5000) then return end
+      Wait(2000)
+    end
+  end)
+end
+local function tellBack()
+  if not without then return end
+  local mine = turn
+  without = false
+  CreateThread(function()
+    while turn == mine and not without and not ask('notBack', { back = true }, 5000) do Wait(2000) end
+  end)
+end
+-- Nobody is sent away because their character is late, or because the game or the server does not give it: they enter with the
+-- person they have, they are told, and theirs is asked for again. What is kept does not change.
+-- Returns false if the loading screen was already gone.
+local function enterWithout(reason, text, why)
   if not held then return false end
-  held = false
-  if not text and GetResourceState('zexframework') == 'started' then
-    local ok, l = pcall(function() return zex:GetTexts('zex_character') end)
-    text = ok and type(l) == 'table' and l[reason] or nil
-  end
-  return SixM.ReleaseArrival(NAME, false, text or 'The server did not send your character. It is not lost. Try again.') == true
+  print(('^3zex_character: %s: the player enters without their character. What is kept does not change.^7'):format(reason))
+  ready()
+  hideFromOthers(false)
+  TriggerEvent('zex:onCharacterReady', true)
+  tellWithout(why)
+  CreateThread(function()
+    local framework = GetResourceState('zexframework') == 'started'
+    if not text and framework then
+      local ok, l = pcall(function() return zex:GetTexts('zex_character') end)
+      text = ok and type(l) == 'table' and l[reason] or nil
+    end
+    text = text or 'The server did not send your character. It is not lost. Try again.'
+    while loading() do Wait(500) end
+    if not framework or not pcall(function() zex:Notify(text, 'error', 20) end) then TriggerEvent('chat:addMessage', { args = { text } }) end
+  end)
+  return true
+end
+
+-- The person the game did not give at the arrival, asked for again while they play: never in a vehicle, dead, or in front of
+-- a screen. It stops if another person was chosen meanwhile.
+local AGAIN = { 10, 20, 40, 60, 120, 240 }   -- seconds before each try
+local function askPersonAgain(look)
+  local mine, first = turn, Look.Model()
+  CreateThread(function()
+    for _, seconds in ipairs(AGAIN) do
+      Wait(seconds * 1000)
+      while turn == mine and notBack == look and (loading() or s or not hasArrived() or isDead() or IsPedInAnyVehicle(PlayerPedId(), false)
+        or Undress.IsBusy() or Survey.running or Photos.running) do Wait(1000) end
+      if turn ~= mine or notBack ~= look or Look.Model() ~= first and Look.Model() ~= look.model then return end
+      dressing = true
+      local ran, ok, why = pcall(Look.Apply, { model = look.model, outfit = look.outfit, body = look.body })
+      if turn ~= mine then return end   -- another character: its own arrival goes on
+      dressing = false
+      if not ran then print(('^1zex_character: %s^7'):format(tostring(ok))) end
+      if ran and (ok or why == 'arrival_clothes') then
+        print('zex_character: the person the game had not loaded is back')
+        tellBack()
+        notBack, neverOn = not ok and look or nil, not ok
+        Undress.Own(look.outfit)
+        if not ok then sayNotBack() elseif look.outfit ~= '' then keepClothes(look, 'arrival') end
+        return
+      end
+    end
+  end)
 end
 
 -- A character kept without a bottom by an older version: the one of its model, or a plain one if that one would replace
@@ -1596,6 +1663,9 @@ end
 -- Behind the loading screen, three tries, or two when the database does not answer. A slow database that still answers
 -- gets nearly all the time asked to ZexM. Once in the world, it goes on asking.
 local SLOW = (HOLD - 5) * 1000
+-- ZexM sends them back after HOLD, whatever we are waiting for: the person and the clothes must be given up before.
+local LATE = (HOLD - 15) * 1000
+local function late() return Look.World ~= nil and GetGameTimer() - Look.World >= LATE end
 local function begin()
   turn = turn + 1
   local mine, d, tries, off, waited, text = turn, nil, 0, 0, held, nil
@@ -1603,17 +1673,21 @@ local function begin()
   TriggerEvent('zex:onCharacterReady', false)
   while true do
     local left = held and Look.World and Look.World + SLOW - GetGameTimer() or SLOW
-    -- The language of the player (chosen in the launcher): the screen speaks it, not the one of the server.
-    d = ask('load', { lang = SixM and SixM.GetLanguage and SixM.GetLanguage() or nil }, held and math.max(1000, math.min(20000, left)) or 70000)
+    d = ask('load', nil, held and math.max(1000, math.min(20000, left)) or waited and 25000 or 70000)
     if turn ~= mine then return end
     text = d and d.text or text
     if d and not d.error then break end
     if d and d.alive then tries, off = 0, 0 else tries, off = tries + 1, off + (d and 1 or 0) end
     if held and (tries >= 3 or off >= 2 or Look.World and GetGameTimer() - Look.World >= SLOW) then
-      if failed('arrival_no_answer', text) then return end
+      enterWithout('arrival_no_answer', text, d and 'the database did not give it' or 'the server did not answer')
       hideFromOthers(false)
     end
     Wait(3000)
+    if turn ~= mine then return end
+  end
+  -- They were let in before the answer: never another person in a vehicle, or dead.
+  while waited and not held and not loading() and (isDead() or IsPedInAnyVehicle(PlayerPedId(), false)) do
+    Wait(1000)
     if turn ~= mine then return end
   end
   words, rules, lang, withZex = d.words, d.rules, d.lang, d.zex == true
@@ -1633,20 +1707,34 @@ local function begin()
       if turn ~= mine then return end
     end
   end
-  local worn
+  local worn, lost, told
   notBack = nil
   if d.look and Look.Can() then   -- hidden from the others until they wear their clothes
     hideFromOthers(true)
+    CreateThread(function()   -- too slow: they enter, and it comes while they play
+      while turn == mine and held and dressing and not late() do Wait(250) end
+      if turn == mine and held and dressing then
+        notBack, neverOn = d.look, true
+        told = enterWithout('arrival_later', words.arrival_later, 'their game is too slow to load it')
+      end
+    end)
     local ran, ok, why = pcall(Look.Apply, d.look)
     if turn ~= mine then return end
+    notBack = nil
     if not ran then print(('^1zex_character: %s^7'):format(tostring(ok))) end
-    -- Still hidden then: the others never see a character that is not the right one.
     if not (ran and ok) then
-      -- Clothes that do not come back never send anybody away: they enter in those of the model, what is kept does not change.
-      if not (ran and why == 'arrival_clothes') and failed('arrival_model', words[ran and why or 'arrival_model']) then return end
-      if ran and why == 'arrival_clothes' then notBack, neverOn = d.look, true end
-      sayNotBack(ran and why or 'arrival_model')
+      -- They enter in the clothes of the model, or with the person they have: what is kept does not change.
+      notBack, neverOn = d.look, true
+      if ran and why == 'arrival_clothes' then sayNotBack()
+      else
+        if not enterWithout('arrival_later', words.arrival_later, 'their game did not load it') and not told then
+          sayNotBack('arrival_later')
+          tellWithout('their game did not load it')
+        end
+        lost = true
+      end
     end
+    if ran and (ok or why == 'arrival_clothes') then tellBack() end
     if ran and ok then
       worn = d.look.outfit ~= '' and d.look or nil
       local fine, problem = pcall(coverBottom, function() return turn ~= mine end)
@@ -1660,16 +1748,21 @@ local function begin()
   if d.step and not d.look and held and loading() and Look.Can() then
     local made, why, sex = false, nil, d.identity and d.identity.sex
     for i, model in ipairs(FIRST[sex] or FIRST.m) do
-      made, why = Look.SetModel(model, 150000)   -- a slow PC needs more than a minute for its first person
+      -- A slow PC needs more than a minute for its first person. Too late, the creation opens anyway: they choose one there.
+      made, why = Look.SetModel(model, Look.World and math.max(1000, Look.World + LATE - GetGameTimer()) or LATE)
       if turn ~= mine then return end
-      if made or why == 'slow' or i == 3 then break end
+      if made or why == 'slow' or i == 3 or late() then break end
     end
-    if not made and failed('arrival_model', words.arrival_model) then return end
+    if not made then
+      tellWithout(('no first person from their game (%s), the creation opens'):format(tostring(why)))
+      print(('^3zex_character: no first person from the game (%s): the creation opens with the one it has^7'):format(tostring(why)))
+    end
   end
   dressing = false
   ready()
   TriggerEvent('zex:onCharacterReady', true)
   if worn then keepClothes(worn, 'arrival') end
+  if lost and notBack then askPersonAgain(d.look) end
   if not (missing and waited and Look.Can()) then hideFromOthers(false) end   -- a creation shows them at its end
   if not withZex then
     while not hasArrived() do Wait(500) end

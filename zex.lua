@@ -4,25 +4,15 @@ WithZex = nil   -- nil: not known yet
 
 local zex = exports.zexframework
 
--- The words: those of zexframework, in the language of the player (SixM.GetLanguage() in their game,
--- given at 'load'), else in the one of the server. english.lua only without it.
--- Speaking: the language of the player whose request is being answered (server.lua sets it).
-Languages, Speaking = {}, nil
-AddEventHandler('playerDropped', function() Languages[tonumber(source)] = nil end)
-local texts = {}
+-- The words: those of zexframework, in the language of its config.lua. english.lua only without it.
+local texts
+AddEventHandler('onResourceStart', function(name) if name == 'zexframework' then texts = nil end end)   -- it may speak another language now
 local function all()
   if not WithZex then return English end
-  local l = Speaking or ''
-  texts[l] = texts[l] or (Speaking and zex:GetTextsIn('zex_character', Speaking) or zex:GetTexts('zex_character'))
-  return texts[l] or English   -- zexframework stopped (an update): asked again next time
+  if not texts or not next(texts) then texts = zex:GetTexts('zex_character') end
+  return texts or English   -- zexframework stopped (an update): asked again next time
 end
--- The language a player reads: theirs if zexframework has it, else the one of the server.
-function LanguageOf(src)
-  local l = Languages[src]
-  l = WithZex and l and zex:HasLanguage(l)
-  if l then return l == true and Languages[src] or l end   -- true: an older zexframework
-  return WithZex and zex:GetLanguage() or 'en'
-end
+function Language() return WithZex and zex:GetLanguage() or 'en' end
 function T(name, ...)
   local text = all()[name] or name
   if select('#', ...) == 0 then return text end
@@ -63,7 +53,7 @@ AddEventHandler('playerDropped', function() arrivals[tonumber(source)] = nil end
 -- Returns true or false, and where that point is: { x, y, z }, its distance in meters.
 function IsAtStart(src)
   local start
-  if WithZex then start = zex:GetStartPoint() else start = Config.Start or arrivals[src] end
+  if WithZex then start = zex:GetStartPoint(src) else start = Config.Start or arrivals[src] end
   local p = position(src)
   if not start or not p then return false end
   local far = #(vector3(start.x, start.y, start.z) - vector3(p.x, p.y, p.z))

@@ -483,6 +483,21 @@ local CHOSEN = {
   ['9925C067'] = { ['44E21C90'] = true, ['1465A09B'] = true },   -- hat: plain, backwards
 }
 
+-- Tops and gloves cut to go under or over something else: a part of them is missing without it. The game names them so
+-- (…_alt: under armor, an apron, overalls, a suit jacket; gloves for a cuff) and gives them by itself, like those of hair.
+local GIVEN = {}
+for place, styles in pairs({
+  ['B7174333'] = 'DCF7C33C 22A9971F B8CA4C36 BD637853 9B6D7D35 517701AD',   -- T-shirt
+  ['3F50F104'] = '02649836 3A6B3B19',   -- tank top
+  ['1B3E549C'] = '0A03A030',   -- shirt
+  ['690FFEE0'] = '9A2E408B',   -- sweater
+  ['EABE0032'] = '30F6AE8B 779DD32B C8773C72',   -- gloves
+}) do
+  GIVEN[place] = {}
+  for style in styles:gmatch('%x+') do GIVEN[place][style] = true end
+end
+GIVEN[PANTS] = CUT
+
 local hidden = {}
 for _, object in ipairs(type(Config.HiddenPieces) == 'table' and Config.HiddenPieces or {}) do hidden[tostring(object):upper()] = true end
 for _, code in ipairs(Removed) do hidden[code:upper()] = true end   -- removed.lua: a piece, or one style of it
@@ -584,9 +599,10 @@ function Look.Pieces(place, worn, proven)
   table.sort(list, function(a, b) return a.object < b.object end)
   for _, p in ipairs(list) do
     local chosen = CHOSEN[place]
-    for i = (chosen or place == PANTS) and #p.variants or 0, 1, -1 do   -- never the last style, nor the one worn
+    local given = GIVEN[place]
+    for i = (chosen or given) and #p.variants or 0, 1, -1 do   -- never the last style, nor the one worn
       local v = p.variants[i]
-      local out = chosen and not chosen[v] or place == PANTS and CUT[v]
+      local out = chosen and not chosen[v] or given and given[v]
       if out and #p.variants > 1 and not (worn and worn.object == p.object and worn.variant == v) then table.remove(p.variants, i) end
     end
     table.sort(p.variants, function(a, b)
