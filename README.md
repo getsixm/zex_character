@@ -2,7 +2,7 @@
 
 The character of each player: identity, then model, body, hair, clothes and accessories. Made the first time they join, kept in the database. After that, they come back with the same character and the same clothes, and nothing is asked.
 
-A resource for [ZexM](https://getzexm.com) servers. Version `0.8.0`, the one that comes with ZexM 0.4.2. It is public and you can modify it: see [the license](#license).
+A resource for [ZexM](https://getzexm.com) servers. Version `0.8.0`, the one that comes with ZexM 0.4.3. It is public and you can modify it: see [the license](#license).
 
 > [!WARNING]
 > The ZEX resources are still in beta. Names and settings can change between two versions.

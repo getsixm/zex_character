@@ -779,6 +779,7 @@ local onDeath, checkLater
 -- The clothes the server keeps, as long as the character does not wear them: the game refused them, or took them off again.
 -- What is worn then is not theirs: it never replaces what is kept if they change nothing.
 local notBack = nil
+local neverOn = false   -- the game never put them on: what is worn came with the model, it is no uniform
 local function sayNotBack(text)
   CreateThread(function()
     while loading() do Wait(500) end
@@ -792,7 +793,7 @@ local turn = 0   -- one more each time the character is read again from the serv
 local dressing = false   -- they do not wear the clothes of this character yet
 local function keepClothes(look, when)
   local mine, clothes = turn, Undress.turn
-  notBack = look
+  notBack, neverOn = look, false
   CreateThread(function()
     local ok, back, missing, other = pcall(Look.Keep, look, function() return turn ~= mine or Undress.turn ~= clothes or s ~= nil or isDead() end)
     if notBack ~= look then return end
@@ -858,7 +859,7 @@ local function open(d)
     hideFromOthers(true)
     if d.first then TriggerServerEvent('zex_character:alone', true) end
     if not d.first then
-      if notBack and Look.Other(notBack.outfit) then notBack = nil end   -- a uniform: they keep it, and get it back if they quit
+      if notBack and Look.Other(notBack.outfit) and (not neverOn or Look.ByAnother()) then notBack = nil end   -- a uniform: they keep it, and get it back if they quit
       if notBack and d.look and notBack.model == Look.Model() and d.look.model == notBack.model then   -- a last try, behind the black screen
         local again = { model = d.look.model, outfit = d.look.outfit, body = d.look.body }
         local ran, back = pcall(Look.Apply, again)
@@ -1641,8 +1642,9 @@ local function begin()
     if not ran then print(('^1zex_character: %s^7'):format(tostring(ok))) end
     -- Still hidden then: the others never see a character that is not the right one.
     if not (ran and ok) then
-      if failed('arrival_model', words[ran and why or 'arrival_model']) then return end
-      if ran and why == 'arrival_clothes' then notBack = d.look end
+      -- Clothes that do not come back never send anybody away: they enter in those of the model, what is kept does not change.
+      if not (ran and why == 'arrival_clothes') and failed('arrival_model', words[ran and why or 'arrival_model']) then return end
+      if ran and why == 'arrival_clothes' then notBack, neverOn = d.look, true end
       sayNotBack(ran and why or 'arrival_model')
     end
     if ran and ok then

@@ -292,6 +292,8 @@ local function changes()
   local who, count = SixM.GetPlayerOutfitChange()
   return count, who ~= nil and who ~= GetCurrentResourceName()
 end
+-- Is the last change of clothes the one of another resource? An older ZexM does not say it: no.
+function Look.ByAnother() return select(2, changes()) == true end
 function Look.Keep(look, stop)
   if look.outfit == '' then return true end
   local missing
