@@ -94,11 +94,11 @@ function Calls.finish(src, d)
   if not read then return { text = T('loading') } end
   identity = s.new or identity
   if not identity then return { text = T('wrong_request') } end
-  local look, why = CheckLook(d, identity.sex, old and old.model)
-  if look and s.shop and look.model ~= (old and old.model) then look, why = nil, 'another person, in a store' end
+  local look, why, more = CheckLook(d, identity.sex, old and old.model)   -- more: what to tell them, or the pieces written twice
+  if look and s.shop and look.model ~= (old and old.model) then look, why, more = nil, 'another person, in a store', nil end
   if not look then
     note(src, d, 0, why)
-    return { text = T('wrong_request') }
+    return { text = more or T('wrong_request') }
   end
   if plain[src] and old and look.model ~= old.model and look.model:upper() == plain[src] then
     note(src, d, 0, 'this is the temporary person, theirs is still asked for')
@@ -124,7 +124,7 @@ function Calls.finish(src, d)
       note(src, d, 0, 'the server could not save')
       return { text = T('not_saved') }
     end
-    note(src, d, count(look.outfit), empty and 'the game could not read them, only the person is kept' or nil)
+    note(src, d, count(look.outfit), empty and 'the game could not read them, only the person is kept' or more and 'the same piece written twice' or nil)
     if empty then Tell(src, T('clothes_not_read'), 'error') end
     print(('%s (%d): character kept: %s'):format(GetPlayerName(src) or '?', src, fullName(identity)))
   end
@@ -165,10 +165,13 @@ local busy = {}
 AddEventHandler('playerDropped', function() busy[tonumber(source)] = nil end)
 RegisterNetEvent('zex_character:ask', function(id, name, d)
   local src = source
-  if math.type(id) ~= 'integer' or type(name) ~= 'string' or not Calls[name] or busy[src] then return end
-  busy[src] = true
+  if math.type(id) ~= 'integer' or type(name) ~= 'string' or not Calls[name] then return end
+  -- notBack only writes a line in the console: it waits for nothing, and is never lost while the database is slow to answer.
+  local line = name == 'notBack'
+  if busy[src] and not line then return end
+  if not line then busy[src] = true end
   local ok, answer = pcall(Calls[name], src, d)
-  busy[src] = nil
+  if not line then busy[src] = nil end
   if not ok then print(('^1zex_character (%s): %s^7'):format(name, tostring(answer))) end
   TriggerClientEvent('zex_character:answer', src, id, ok and answer or nil)
 end, { debit = 10 })

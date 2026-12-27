@@ -100,20 +100,26 @@ function CheckOff(off, under)
   return kept, under
 end
 
--- The look received from the game, or nil and why. All or nothing: a piece is never dropped in silence. sex: the one of the identity. known: the model they already have.
+-- The most pieces in an outfit. Each place of the body holds one piece, and there are 135 of them with the tattoos: someone with many
+-- tattoos wears more than 64. The game itself skips the pieces after the 128th, without a word.
+MaxPieces = 128
+
+-- The look received from the game, or nil, why, and what to tell the player if they can do something about it. All or nothing: a piece is
+-- never dropped in silence. The same piece written twice counts once: the third value says how many there were. sex: the one of the identity. known: the model they already have.
 function CheckLook(look, sex, known)
-  if type(look) ~= 'table' or type(look.model) ~= 'string' or type(look.outfit) ~= 'string' or #look.outfit > 64 * 17 then return nil, 'not an outfit, or more than 64 pieces' end
+  if type(look) ~= 'table' or type(look.model) ~= 'string' or type(look.outfit) ~= 'string' or #look.outfit > 1000 * 17 then return nil, 'not an outfit' end
   if not look.model:match('^0x%x+$') or #look.model ~= 18 or look.model ~= known and (not sexOf[look.model] or Config.AnyModel == false and sexOf[look.model] ~= sex) then return nil, 'this person is not in the list' end
-  local pieces, body = {}, {}
+  local pieces, body, seen, twice = {}, {}, {}, 0
   for piece in look.outfit:gmatch('%S+') do
     if not piece:match('^%x+$') or #piece ~= 16 then return nil, ('not a piece: %s'):format(piece:gsub('[^%w]', '?'):sub(1, 20)) end
-    pieces[#pieces + 1] = piece
+    if seen[piece:upper()] then twice = twice + 1 else pieces[#pieces + 1], seen[piece:upper()] = piece, true end
   end
+  if #pieces > MaxPieces then return nil, ('more than %d pieces'):format(MaxPieces), T('clothes_too_many', #pieces, MaxPieces) end
   for name, value in pairs(type(look.body) == 'table' and look.body or {}) do
     local zone, kind = tostring(name):match('^([%a_]+)_(%a+)$')
     value = math.tointeger(tonumber(value))
     if not BODY[zone] or kind ~= 'fat' and kind ~= 'muscle' or not value then return nil, 'the body' end
     if value ~= 0 then body[name] = math.max(-50, math.min(BODY[zone], value)) end
   end
-  return { model = look.model, outfit = table.concat(pieces, ' '), body = body }
+  return { model = look.model, outfit = table.concat(pieces, ' '), body = body }, nil, twice > 0 and twice or nil
 end

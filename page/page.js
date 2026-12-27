@@ -1101,8 +1101,13 @@ addEventListener('message', ({ data }) => {
   }
   if (data?.action === 'rubrics') gotTabs(data);
   if (data?.action === 'worn' && S) undone(data);
-  if (data?.action === 'veil') $('#veil').className = data.on ? 'on' : '';
+  if (data?.action === 'veil') {
+    const veil = $('#veil');
+    veil.className = data.on ? 'on' : '';
+    // tell: said back once it is drawn, and nothing can be seen through it.
+    if (data.on && data.tell) Promise.allSettled(veil.getAnimations().map(a => a.finished)).then(() => requestAnimationFrame(() => requestAnimationFrame(() => { if (veil.className) send('veiled'); })));
+  }
   if (data?.action === 'close') { $('#veil').className = ''; close(); }
 });
 document.fonts.ready.then(() => { if (S) { fit(); follow(50); } });
-send('ready');
+send('ready', { veil: true });

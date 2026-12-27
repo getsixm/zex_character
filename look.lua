@@ -53,22 +53,25 @@ function Look.Model() return SixM.GetPlayerModel() end
 -- The person. Never changed if it is already the right one: the character would be made again for nothing.
 -- Refused, or the game stays on someone else: asked a second time. Returns true, or false and why: 'refused', or 'slow'
 -- when the game is still working on it. Then nobody else is asked for: the game would only do them one after the other.
+-- stop: true when the player has left. Nothing more is asked for: the one of before is coming back.
 local REFUSED = 5000
-function Look.SetModel(model, ms)
+function Look.SetModel(model, ms, stop)
   for try = 1, 2 do
+    if stop and stop() then return false, 'stopped' end
     if Look.Model() == model and SixM.IsPlayerModelReady() then return true end
     local state = 'refused'
     if Look.Model() == model or SixM.SetPlayerModel(model) then
       Wait(500)
       local other
       state = waitFor(ms or 25000, function()
+        if stop and stop() then return 'stopped' end
         if not SixM.IsPlayerModelReady() then other = nil return end
         if Look.Model() == model then return 'done' end
         other = Look.World and (other or GetGameTimer())
         return other and GetGameTimer() - other > REFUSED and 'refused'
       end)
     end
-    if state ~= 'refused' then return state == 'done', not state and 'slow' or nil end
+    if state ~= 'refused' then return state == 'done', not state and 'slow' or state == 'stopped' and state or nil end
     if try == 1 then Wait(2000) end
   end
   return false, 'refused'

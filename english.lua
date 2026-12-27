@@ -223,6 +223,7 @@ English = {
   page_off = 'The creation screen cannot be shown on this PC right now. You are playing with a temporary character, nothing is kept. To create yours: /%s, or join again.',
   arrival_clothes = 'The game did not put your clothes on. They are not lost. Try again.',
   clothes_not_read = 'Your clothes are not all read yet. Wait a moment, then save again.',
+  clothes_too_many = 'This outfit has %d pieces, and %d is the most. The one you had is kept: take a few off, then save again.',
   get_up = 'Get up and leave your vehicle first.',
   only_at_start = 'Go to the arrival point to change your character: it is %d m away, on your map.',
   arrival_point = 'Arrival point',

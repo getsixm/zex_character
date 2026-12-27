@@ -42,6 +42,11 @@ end
 local function hideFromOthers(yes)
   if SixM.SetPlayerHiddenFromOthers then SixM.SetPlayerHiddenFromOthers(yes) end
 end
+-- The next person comes into the world unseen, and stays so until false: never seen before their clothes. this: the one of now
+-- too. ZexM shows them again by itself after 20 seconds. Without it (an older ZexM), only the veil and the black screen hide them.
+local function hideBody(yes, this)
+  if SixM.SetPlayerBodyHidden then SixM.SetPlayerBodyHidden(yes, this == true) end
+end
 local function isPlaced()
   local ped = PlayerPedId()
   local p = ped and ped ~= 0 and GetEntityCoords(ped)
@@ -301,6 +306,29 @@ local function close()
   holdLoading(false)
 end
 
+-- Another person takes the place of this one in front of the player: the screen stays black until their clothes are on, so that
+-- nobody is seen undressed. 20 seconds at most each time: a game that does not answer never leaves anyone in the dark.
+local DARK = 20000
+local dark, darks = false, 0
+local function showAgain()
+  if not dark then return end
+  dark, darks = false, darks + 1
+  DoScreenFadeIn(400)
+end
+local function stayDark()
+  dark, darks = true, darks + 1
+  local mine = darks
+  SetTimeout(DARK, function() if darks == mine then showAgain() end end)
+end
+local function goDark()
+  if not dark then
+    if IsScreenFadedOut() then return end   -- another resource made it black: it is the one that shows it again
+    DoScreenFadeOut(200)
+  end
+  stayDark()
+  Wait(250)
+end
+
 local function fadedClose()
   DoScreenFadeOut(200)
   Wait(250)
@@ -335,12 +363,14 @@ local function giveBack(mine)
   if before and mine.touched then
     print(('zex_character: not kept, the clothes of before come back: %s'):format(before.outfit or '?'))
     hideFromOthers(true)
+    hideBody(true)
     local ok, problem = pcall(function()
       Look.Settle()
       Look.Apply(before)
       if Look.Model() ~= before.model then Look.Apply(before) end
     end)
     if not ok then print(('^1zex_character: %s^7'):format(tostring(problem))) end
+    hideBody(false)
     hideFromOthers(false)
   elseif before then Look.SetWholeBody(before.body) end
   ask('cancel')
@@ -732,12 +762,58 @@ local function showIdentity()
   SendNUIMessage({ action = 'identity', rules = rules, identity = s.identity, test = s.test, first = s.first == true, model = Look.Model(), sex = sexShown(), cameras = VIEWS })
 end
 
+-- The person can be seen again. unsafe: nobody could be dressed, not even the one of before. The veil stays, under the choices:
+-- another person can still be chosen, or the screen left.
+local function unveil(mine)
+  if mine.unsafe then return end
+  if mine.hidden then
+    mine.hidden = nil
+    if not mine.leaving then hideBody(false) end   -- leaving: giveBack shows them, once they are the one of before
+  end
+  if mine.veiled then
+    mine.veiled = nil
+    SendNUIMessage({ action = 'veil', on = false })
+  end
+end
+
+-- Another person is about to take the place of this one: the veil is up before it starts, and stays until all their clothes are
+-- on (unveil). The page says when nothing can be seen through it any more, 1 second at most. A page of yours, made from an older
+-- one, does not say it: 250 ms, the time it takes.
+local pageTells
+local function coverPerson(mine)
+  mine.hidden = true
+  hideBody(true)
+  if mine.veiled then return end
+  mine.veiled, mine.covered = true, nil
+  SendNUIMessage({ action = 'veil', on = true, tell = true })
+  local last = GetGameTimer() + (pageTells and 1000 or 250)
+  while not mine.covered and not gone(mine) and GetGameTimer() < last do Wait(0) end
+end
+RegisterNUICallback('veiled', function(_, answer)
+  if s then s.covered = true end
+  answer(true)
+end)
+
+-- All the pieces are on: the game says the same thing for 300 ms. 3 seconds at most.
+local function allOn(mine)
+  if sexShown() == 'a' then return end
+  local last, since, stop = nil, GetGameTimer(), GetGameTimer() + 3000
+  while not gone(mine) and GetGameTimer() < stop do
+    local now = SixM.GetPlayerOutfitState() ~= 'en cours' and SixM.GetPlayerOutfitPieces() or nil
+    if not now or now ~= last then last, since = now, GetGameTimer() end
+    if now and GetGameTimer() - since >= 300 then return end
+    Wait(0)
+  end
+end
+
+local dressPerson, personBefore
 -- The screen at once; the model of the identity and the lists arrive in it. opening: nothing is on the screen yet.
 -- again: the page was loaded a second time, it has lost its lists.
 local function showCharacter(opening, again)
   local mine, sex, model = s, s.identity.sex, Look.Model()
   -- Another sex chosen, or nothing chosen yet: a model of this sex. Otherwise the model stays.
   local other = not isAllowed(model) and not isOwn(model)
+    or s.unsafe   -- nobody could be dressed yet: someone else
     or not s.picked and s.sex ~= sex and sexOf[model] ~= sex and (sexOf[model] == 'm' or sexOf[model] == 'f' or not isOwn(model))
   local known = not again and not other and s.origin and s.turn   -- its lists are already here, or on their way
   s.step, s.sex = 'character', sex
@@ -758,7 +834,16 @@ local function showCharacter(opening, again)
         if mine.before then waitLook(mine, mine.before) end
         if gone(mine) then return end
         mine.touched, mine.origin, mine.aside = true, nil, nil
-        for _, m in ipairs(FIRST[sex] or FIRST.m) do if gone(mine) or Look.SetModel(m) then break end end
+        coverPerson(mine)
+        if gone(mine) then return end
+        local outfit = Look.Outfit()
+        for _, m in ipairs(FIRST[sex] or FIRST.m) do if gone(mine) or Look.SetModel(m, nil, function() return gone(mine) end) then break end end
+        if gone(mine) then return end
+        if dressPerson(mine) ~= false then mine.unsafe = nil
+        elseif not gone(mine) then
+          personBefore(mine, model, outfit)
+          say('error', 8, 'model_failed')
+        end
         if gone(mine) then return end
         Look.SetWholeBody(Look.body, true)
         follow(mine)
@@ -768,10 +853,26 @@ local function showCharacter(opening, again)
       if not mine.origin then mine.origin, mine.changed = mine.before and not mine.touched and mine.before or readLook(), false end
     end)
     mine.busy = false
+    unveil(mine)
     if gone(mine) then return end
     if not ok then print(('^1zex_character: %s^7'):format(tostring(problem))) end
     showRubrics(mine)
   end)
+end
+
+-- The creation opened before the clothes of its first person: seen as soon as the game says they are on.
+local notOn
+local function watchClothes(mine)
+  while mine.unsafe and not gone(mine) do
+    Wait(100)
+    if not mine.busy and not notOn() then
+      allOn(mine)
+      if mine.unsafe and not mine.busy and not gone(mine) and not notOn() then
+        mine.unsafe = nil
+        unveil(mine)
+      end
+    end
+  end
 end
 
 local onDeath, checkLater
@@ -845,13 +946,16 @@ local function open(d)
   while not pageReady and GetGameTimer() < limit do Wait(100) end
   if not pageReady or not Look.Can() then   -- better to play without a character than to stay stuck
     close()
+    showAgain()
     local why = pageReady and 'this version of ZexM cannot change the model' or 'the page did not load'
     if d.first and not pageReady then playWithout(why)
     else print(('^3zex_character: the creation screen did not open (%s). It will try again the next time they join.^7'):format(why)) end
     if not d.first then TriggerServerEvent('zex_character:refused') end
     return false
   end
+  local bare = false   -- the first person of a creation, and nobody can say they are dressed: black until the veil is up
   if not behind then
+    dark, darks = false, darks + 1   -- black from here to the end of this function
     DoScreenFadeOut(300)
     Wait(350)
   end
@@ -885,6 +989,11 @@ local function open(d)
     local g = not behind and GetGameplayCamCoord()
     if g and (g.x - p.x) ^ 2 + (g.y - p.y) ^ 2 > 0.25 then h = math.deg(math.atan(-(g.x - p.x), g.y - p.y)) % 360.0 end
     s.point = { x = p.x, y = p.y, z = p.z, h = h }
+    bare = d.first and notOn() ~= nil
+    if bare then   -- before our camera: the loading screen leaves as soon as it films
+      mine.unsafe = true
+      if behind then DoScreenFadeOut(0) end
+    end
     hideHud(s)
     pose()
     film(VIEWS.all)
@@ -898,7 +1007,12 @@ local function open(d)
     if s.step == 'identity' then showIdentity() else showCharacter(true) end
     SetNuiFocus(true, true)
     s.focused = true
+    if bare then
+      coverPerson(mine)
+      CreateThread(function() watchClothes(mine) end)
+    end
   end)
+  if bare and behind then DoScreenFadeIn(300) end
   if not ok then
     print(('^1zex_character: %s^7'):format(tostring(problem)))
     if s == mine then close() end
@@ -954,10 +1068,7 @@ local function onPage(name, f)
     mine.busy = true
     local ok, r, after = pcall(f, type(d) == 'table' and d or {}, mine)
     mine.busy = false
-    if mine.veiled then
-      mine.veiled = nil
-      SendNUIMessage({ action = 'veil', on = false })
-    end
+    unveil(mine)
     if not ok then print(('^1zex_character (%s): %s^7'):format(name, tostring(r))) end
     answer(ok and r or { ok = false, text = not ok and words.game_no_answer or nil })
     if ok and after and not gone(mine) then after(mine) end
@@ -973,8 +1084,8 @@ local function onAsk(name, f)
   end)
 end
 
-RegisterNUICallback('ready', function(_, answer)
-  pageReady = true
+RegisterNUICallback('ready', function(d, answer)
+  pageReady, pageTells = true, type(d) == 'table' and d.veil == true
   if next(words) then SendNUIMessage({ words = words, lang = lang }) end
   answer(true)
   -- The browser stopped and came back while the screen was open: the new page knows nothing. Without this, the player keeps
@@ -982,6 +1093,7 @@ RegisterNUICallback('ready', function(_, answer)
   if s and s.focused and not s.leaving then
     s.reloaded = s.reloaded or 1
     if s.step == 'identity' then showIdentity() else showCharacter(true, true) end
+    if s.veiled then SendNUIMessage({ action = 'veil', on = true }) end
     SetNuiFocus(true, true)
   end
 end)
@@ -1192,6 +1304,107 @@ local function namedBy(w, why)
   return #first > 0 and first or nil
 end
 
+-- What the person of now does not wear yet: 'bottom', 'top' (a woman only), or nil: dressed. 'wait': the game has not read them
+-- yet. Without a head, what it read is not a whole person: nothing is judged on it.
+function notOn()
+  local sex, worn = sexShown(), Look.Worn(0)
+  if sex == 'a' then return end
+  if not next(worn) then return 'wait' end
+  return worn[placeOf('head')[2]] and (not isCovered(worn, 'bottom') and 'bottom' or sex == 'f' and not isCovered(worn, 'top') and 'top') or nil
+end
+
+-- The person of before comes back with their clothes, still behind the veil.
+function personBefore(mine, model, outfit)
+  local back = Look.Apply({ model = model, outfit = outfit or '', body = Look.body })
+  if not back and not gone(mine) then back = Look.Apply({ model = model, outfit = outfit or '', body = Look.body }) end
+  if gone(mine) then return end
+  allOn(mine)
+  mine.unsafe = (not back or (outfit or '') == '') and notOn() ~= nil or nil   -- no clothes to give back: nothing is sure either
+end
+
+-- Another person was chosen. Their clothes can come after them, and some models of the game come with none, like Camila
+-- Fuentes: nobody sees them undressed. Behind the veil, their clothes have 3 seconds to come; then what is missing is put on,
+-- first a piece the game gives to this model, or a plain one for their body. The top only for a woman.
+-- As long as the game does not say what they wear, the veil stays: 20 seconds at most.
+-- Returns false if nothing holds on them, or if nobody can say they are dressed: the person of before comes back.
+local COVERS = { bottom = { 'pants', 'shorts', 'skirt' }, top = { 'tshirt', 'tanktop', 'shirt' } }
+local CLOTHES = 20000   -- milliseconds
+function dressPerson(mine)
+  local sex = sexShown()
+  if sex == 'a' then return end
+  local start = GetGameTimer()
+  local function late() return GetGameTimer() - start >= CLOTHES end
+  allOn(mine)   -- they come one by one: judged once they are all here
+  if gone(mine) then return end
+  local what = notOn()
+  if not what then return end
+  while what and GetGameTimer() - start < (what == 'wait' and CLOTHES or 2700) do   -- 3 seconds with the veil
+    Wait(50)
+    if gone(mine) then return end
+    what = notOn()
+  end
+  if not what then return allOn(mine) end
+  if what ~= 'wait' and not Look.WaitCatalog(8000, function() return gone(mine) end) then   -- nothing to put on: only theirs can come
+    while what and not late() and not gone(mine) do Wait(50) what = notOn() end
+    if not what then return allOn(mine) end
+    what = 'wait'
+  end
+  if gone(mine) then return end
+  if what == 'wait' then
+    print(('zex_character: %s: the game does not say what they wear, not shown'):format(tostring(Look.Model())))
+    return false
+  end
+  Look.FindBodies(Look.Worn(0), sex)
+  local parts, tried = sex == 'f' and { 'bottom', 'top' } or { 'bottom' }, {}
+  local function put(part)
+    local own, plain = {}, {}
+    for _, name in ipairs(COVERS[part]) do
+      local at = placeOf(name)[2]
+      local theirs, proven = SixM.GetOutfitCatalog(at, true) or '', Proven(Look.Model(), at)
+      local first
+      for _, piece in ipairs(Look.Pieces(at, nil, proven)) do
+        local choice = { at, { object = piece.object, variant = piece.variants[1] } }
+        if tried[piece.object] then   -- it did not hold
+        elseif theirs:find(piece.object, 1, true) then own[#own + 1] = choice
+        elseif not first and (not proven or proven[piece.object]) then first = choice end
+      end
+      plain[#plain + 1] = first
+    end
+    table.move(plain, 1, #plain, #own + 1, own)
+    local before, done = Look.Outfit(), nil
+    for i = 1, math.min(4, #own) do
+      if late() then break end
+      tried[own[i][2].object] = true
+      local ok = Look.Wear(own[i][1], own[i][2])
+      if gone(mine) then return end
+      local now = ok and Look.WornWith(own[i][1], own[i][2])
+      if now and isCovered(now, part) and (part == 'bottom' or isCovered(now, 'bottom')) then done = own[i] break end
+      Look.PutBack(before, function() return gone(mine) end)
+      if gone(mine) then return end
+    end
+    print(('zex_character: %s came without a %s: %s'):format(tostring(Look.Model()), part, done and done[2].object .. ' put on' or 'no piece holds on this model'))
+    return done ~= nil
+  end
+  for _ = 1, 3 do
+    for _, part in ipairs(parts) do
+      if not isCovered(Look.Worn(0), part) and not put(part) then return false end
+      if gone(mine) then return end
+    end
+    -- The game can take a piece back a moment after it said "done": they are only shown once it has not, for 2 seconds.
+    local last, undone = GetGameTimer() + 2000, false
+    while not undone and GetGameTimer() < last do
+      Wait(50)
+      if gone(mine) then return end
+      undone = SixM.GetPlayerOutfitState() == 'en cours' or notOn() ~= nil
+    end
+    if undone then Look.Settle() allOn(mine) end
+    if gone(mine) then return end
+    if not notOn() then return true end
+    if late() then break end
+  end
+  return false
+end
+
 -- d.model: another model. Otherwise d.i, the number of the piece in the list, 0 to take off; d.style: 1 is the first one.
 -- d.set: undo ('from') or redo ('to') a choice that changed several places, all of them together.
 -- d.sex: the sex chosen in the identity, while it is being written.
@@ -1207,12 +1420,21 @@ onPage('wear', function(d, mine)
     if gone(mine) then return { ok = false } end
     mine.touched, mine.changed, mine.wardrobe, mine.aside, mine.turn = true, true, nil, nil, (mine.turn or 0) + 1
     local ok, outfit = nil, Look.Outfit()
+    coverPerson(mine)
+    if gone(mine) then return { ok = false } end
     if d.model == origin.model then   -- the model of the beginning comes back with its clothes
       ok = Look.Apply({ model = d.model, outfit = origin.outfit, body = Look.body })
     else
-      ok = Look.SetModel(d.model)
+      ok = Look.SetModel(d.model, nil, function() return gone(mine) end)
     end
-    if not ok and not gone(mine) then Look.Apply({ model = old, outfit = outfit or '', body = Look.body }) end
+    if gone(mine) then return { ok = false } end
+    if ok and d.model ~= origin.model then
+      ok = dressPerson(mine) ~= false   -- no piece holds on them: the person of before comes back
+      if gone(mine) then return { ok = false } end
+    end
+    if ok then mine.unsafe = nil else personBefore(mine, old, outfit) end
+    if gone(mine) then return { ok = false } end
+    if d.model == origin.model then allOn(mine) end
     if gone(mine) then return { ok = false } end
     follow(mine)
     pose()
@@ -1236,6 +1458,7 @@ onPage('wear', function(d, mine)
   local set = w.sets[d.set]
   if d.try and (set or not piece or replacedBy(w, d.id, piece)) then return { ok = false } end
   if not set and Look.HatFloats(w.worn, place[2], piece) then return { ok = false, text = words.does_not_fit } end
+  print(('zex_character: %s %s%s, asked'):format(d.id, piece and piece.object or 'none', d.try and ' (only shown)' or ''))   -- a game that stops now says on what
   local before, asked = Look.Outfit(), GetGameTimer()
   local ok, why
   if set then ok, why = Look.WearAll(d.side == 'from' and set.from or set.to)
@@ -1386,6 +1609,7 @@ end
 onPage('finish', function(_, mine)
   local o, look, theirs = s.origin, nil, false
   if s.step ~= 'character' or not o then return { ok = false, text = words.wait } end
+  if mine.unsafe then return { ok = false, text = words.clothes_not_read } end
   while mine.checking and mine.checking == mine.check and mine.wardrobe and not gone(mine) do Wait(50) end   -- a piece may still be undone
   if not dressAgain(mine) then return { ok = false, text = words.clothes_not_read } end
   if gone(mine) then return { ok = false } end
@@ -1414,7 +1638,7 @@ onPage('finish', function(_, mine)
   if not r then return { ok = false, text = words.no_answer } end
   if not r.ok then return r end
   if r.kept then
-    notBack = nil
+    notBack, without = nil, false   -- the one they chose is theirs now
     Undress.Load(r)
     CreateThread(function() Undress.Own(look.outfit) end)
   end
@@ -1537,6 +1761,7 @@ AddEventHandler('zex:onDeath', onDeath)
 AddEventHandler('onResourceStop', function(resource)
   if resource ~= GetCurrentResourceName() then return end
   letGo()
+  showAgain()
   if Survey.running then SixM.StopOutfitSurvey() end
   Photos.Close(tools, true)
   Photos.CloseSheet()
@@ -1606,8 +1831,10 @@ local function askPersonAgain(look)
         or Undress.IsBusy() or Survey.running or Photos.running) do Wait(1000) end
       if turn ~= mine or notBack ~= look or Look.Model() ~= first and Look.Model() ~= look.model then return end
       dressing = true
+      hideBody(true)
       local ran, ok, why = pcall(Look.Apply, { model = look.model, outfit = look.outfit, body = look.body })
       if turn ~= mine then return end   -- another character: its own arrival goes on
+      hideBody(false)
       dressing = false
       if not ran then print(('^1zex_character: %s^7'):format(tostring(ok))) end
       if ran and (ok or why == 'arrival_clothes') then
@@ -1665,12 +1892,18 @@ end
 local SLOW = (HOLD - 5) * 1000
 -- ZexM sends them back after HOLD, whatever we are waiting for: the person and the clothes must be given up before.
 local LATE = (HOLD - 15) * 1000
+local MINUTE = 55000   -- a little before its 60 seconds
 local function late() return Look.World ~= nil and GetGameTimer() - Look.World >= LATE end
-local function begin()
+-- switched: they were playing another of their characters.
+local function begin(switched)
   turn = turn + 1
   local mine, d, tries, off, waited, text = turn, nil, 0, 0, held, nil
   if held then hideFromOthers(true) end
   TriggerEvent('zex:onCharacterReady', false)
+  if switched then
+    goDark()
+    if turn ~= mine then return end
+  end
   while true do
     local left = held and Look.World and Look.World + SLOW - GetGameTimer() or SLOW
     d = ask('load', nil, held and math.max(1000, math.min(20000, left)) or waited and 25000 or 70000)
@@ -1711,13 +1944,19 @@ local function begin()
   notBack = nil
   if d.look and Look.Can() then   -- hidden from the others until they wear their clothes
     hideFromOthers(true)
+    if switched then   -- again: the database may have taken longer than the dark
+      goDark()
+      if turn ~= mine then return end
+    end
     CreateThread(function()   -- too slow: they enter, and it comes while they play
       while turn == mine and held and dressing and not late() do Wait(250) end
       if turn == mine and held and dressing then
         notBack, neverOn = d.look, true
+        hideBody(true, Look.Model() == d.look.model)
         told = enterWithout('arrival_later', words.arrival_later, 'their game is too slow to load it')
       end
     end)
+    if not loading() then hideBody(true) end
     local ran, ok, why = pcall(Look.Apply, d.look)
     if turn ~= mine then return end
     notBack = nil
@@ -1753,12 +1992,20 @@ local function begin()
       if turn ~= mine then return end
       if made or why == 'slow' or i == 3 or late() then break end
     end
+    -- The person is here before their clothes: the loading screen waits for these too, 20 seconds at most, and never past the
+    -- minute after which ZexM lifts it. Then the creation opens with them hidden.
+    local stop = GetGameTimer() + CLOTHES
+    if Look.World then stop = math.min(stop, Look.World + MINUTE) end
+    while made and notOn() and GetGameTimer() < stop and not late() do Wait(100) end
+    if turn ~= mine then return end
     if not made then
       tellWithout(('no first person from their game (%s), the creation opens'):format(tostring(why)))
       print(('^3zex_character: no first person from the game (%s): the creation opens with the one it has^7'):format(tostring(why)))
     end
   end
   dressing = false
+  hideBody(false)
+  if not missing then showAgain() end   -- a creation opens from the black screen
   ready()
   TriggerEvent('zex:onCharacterReady', true)
   if worn then keepClothes(worn, 'arrival') end
@@ -1775,8 +2022,8 @@ RegisterNetEvent('zex_character:switch', function()
   if Survey.running then Survey.stop = true end
   if Photos.running then Photos.stop = true; Photos.Close(tools) end
   missing = nil
-  if s then close() DoScreenFadeIn(0) end
-  begin()
+  if s then close() dark = false DoScreenFadeIn(0) end
+  begin(true)
 end)
 
 -- /perso too far from the arrival point: it is shown on the map for two minutes.

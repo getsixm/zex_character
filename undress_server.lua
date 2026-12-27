@@ -79,7 +79,7 @@ function Calls.undress(src, d)
     return { kept = true, off = old.off, under = old.under }
   end
   local style = {}
-  for piece in (type(d.outfit) == 'string' and #d.outfit <= 64 * 17 and d.outfit or ''):gmatch('%x+') do if #piece == 16 then style[piece:sub(9):upper()] = piece:sub(1, 8) end end
+  for piece in (type(d.outfit) == 'string' and #d.outfit <= MaxPieces * 17 and d.outfit or ''):gmatch('%x+') do if #piece == 16 then style[piece:sub(9):upper()] = piece:sub(1, 8) end end
   for _, p in ipairs(worn) do p.variant = style[p.object] or p.variant end
   if now.shoes then   -- the style of pants they have
     local l = {}
