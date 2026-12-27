@@ -2,7 +2,7 @@
 -- First, before anything waits. An older ZexM: held is false, the screen goes when it wants.
 local NAME = GetCurrentResourceName()
 local HOLD = 120   -- seconds, once the world is loaded
-local held = type(SixM.HoldArrival) == 'function' and type(SixM.ReleaseArrival) == 'function' and SixM.HoldArrival(NAME, HOLD) == true
+local held = type(ZexM.HoldArrival) == 'function' and type(ZexM.ReleaseArrival) == 'function' and ZexM.HoldArrival(NAME, HOLD) == true
 
 -- The character screen: the creation, and the same one for a store. The server says what is missing; nothing runs here
 -- once it is closed.
@@ -34,18 +34,18 @@ end
 -- The player ----------------------------------------------------------------------------------------
 
 local function loading()
-  return GetIsLoadingScreenActive() or SixM.IsLoadingScreenShown ~= nil and SixM.IsLoadingScreenShown()
+  return GetIsLoadingScreenActive() or ZexM.IsLoadingScreenShown ~= nil and ZexM.IsLoadingScreenShown()
 end
 local function holdLoading(yes)
-  if SixM.HoldLoadingScreenForCamera then SixM.HoldLoadingScreenForCamera(yes) end
+  if ZexM.HoldLoadingScreenForCamera then ZexM.HoldLoadingScreenForCamera(yes) end
 end
 local function hideFromOthers(yes)
-  if SixM.SetPlayerHiddenFromOthers then SixM.SetPlayerHiddenFromOthers(yes) end
+  if ZexM.SetPlayerHiddenFromOthers then ZexM.SetPlayerHiddenFromOthers(yes) end
 end
 -- The next person comes into the world unseen, and stays so until false: never seen before their clothes. this: the one of now
 -- too. ZexM shows them again by itself after 20 seconds. Without it (an older ZexM), only the veil and the black screen hide them.
 local function hideBody(yes, this)
-  if SixM.SetPlayerBodyHidden then SixM.SetPlayerBodyHidden(yes, this == true) end
+  if ZexM.SetPlayerBodyHidden then ZexM.SetPlayerBodyHidden(yes, this == true) end
 end
 local function isPlaced()
   local ped = PlayerPedId()
@@ -244,7 +244,7 @@ local function stayOn(mine)
   local d = #(vector3(mine.point.x, mine.point.y, mine.point.z) - p)
   if d < 0.02 then mine.away = nil
   elseif d <= NEAR then follow(mine)
-  elseif mine.busy or not SixM.IsPlayerModelReady() or not mine.away or #(mine.away.at - p) > 0.1 then mine.away = { at = p, since = GetGameTimer() }
+  elseif mine.busy or not ZexM.IsPlayerModelReady() or not mine.away or #(mine.away.at - p) > 0.1 then mine.away = { at = p, since = GetGameTimer() }
   elseif GetGameTimer() - mine.away.since >= STILL then follow(mine) end
 end
 
@@ -254,7 +254,7 @@ local function pose()
   SetEntityHeading(ped, (s.point.h + s.angle) % 360.0)
   FreezeEntityPosition(ped, true)
   SetEntityInvincible(ped, true)
-  if SixM.SetPlayerPosed then SixM.SetPlayerPosed(true) end
+  if ZexM.SetPlayerPosed then ZexM.SetPlayerPosed(true) end
   putWeaponAway(s)
 end
 
@@ -294,14 +294,14 @@ local function close()
     RenderScriptCams(false, false, 0, true, true)
     DestroyCam(old.cam, false)
   end
-  if SixM.SetPlayerPosed then SixM.SetPlayerPosed(false) end
+  if ZexM.SetPlayerPosed then ZexM.SetPlayerPosed(false) end
   local ped = PlayerPedId()
   if old.point then SetEntityHeading(ped, old.point.h) end
   SetEntityInvincible(ped, false)
   FreezeEntityPosition(ped, false)
   if old.hud then DisplayHud(true) end
   takeWeaponBack(old)
-  if SixM.SetOtherNuiFramesVisible then SixM.SetOtherNuiFramesVisible(GetCurrentResourceName(), true) end
+  if ZexM.SetOtherNuiFramesVisible then ZexM.SetOtherNuiFramesVisible(GetCurrentResourceName(), true) end
   hideFromOthers(false)
   holdLoading(false)
 end
@@ -613,7 +613,7 @@ end
 -- Only what this model can wear, and only where there is something to choose. Nothing if it is not wanted any more.
 local function makeWardrobe(worn, stop)
   local w, list = { worn = worn, pieces = {}, bare = {}, tabs = {}, sets = {} }, firstRubrics()
-  if type(SixM.GetOutfitPlaces) ~= 'function' then return w, list end
+  if type(ZexM.GetOutfitPlaces) ~= 'function' then return w, list end
   Look.FindBodies(worn, sexShown())
   local seen = Look.Places()
   for i, p in ipairs(Places) do
@@ -799,7 +799,7 @@ local function allOn(mine)
   if sexShown() == 'a' then return end
   local last, since, stop = nil, GetGameTimer(), GetGameTimer() + 3000
   while not gone(mine) and GetGameTimer() < stop do
-    local now = SixM.GetPlayerOutfitState() ~= 'en cours' and SixM.GetPlayerOutfitPieces() or nil
+    local now = ZexM.GetPlayerOutfitState() ~= 'en cours' and ZexM.GetPlayerOutfitPieces() or nil
     if not now or now ~= last then last, since = now, GetGameTimer() end
     if now and GetGameTimer() - since >= 300 then return end
     Wait(0)
@@ -905,7 +905,7 @@ local function keepClothes(look, when)
     local what = table.concat(missing, ' ')
     print(('^3zex_character: the clothes %s (%s): %s. What is kept does not change.^7'):format(
       other and 'were changed by another resource' or 'did not stay', when, what))
-    ask('notBack', { missing = what, why = tostring(SixM.GetPlayerOutfitState()), when = when, other = other == true })
+    ask('notBack', { missing = what, why = tostring(ZexM.GetPlayerOutfitState()), when = when, other = other == true })
     if other then notBack = nil else sayNotBack() end
   end)
 end
@@ -914,8 +914,8 @@ end
 -- ZexM says if something of the pages is really on the screen. An older one says nothing: as before.
 local SLOW_PAGE, NO_PAGE = 8000, 45000   -- ZexM tries its other ways first: about 30 seconds
 local function pageSeen()
-  if type(SixM.IsNuiVisible) ~= 'function' then return true end
-  return SixM.IsNuiVisible() ~= false
+  if type(ZexM.IsNuiVisible) ~= 'function' then return true end
+  return ZexM.IsNuiVisible() ~= false
 end
 -- Drawn by ZexM itself: a help or a notification could be a page too. For a second: said again while it is true.
 local function sayWithoutPage(name)
@@ -998,7 +998,7 @@ local function open(d)
     pose()
     film(VIEWS.all)
     CreateThread(readPhotoList)
-    if SixM.SetOtherNuiFramesVisible then SixM.SetOtherNuiFramesVisible(GetCurrentResourceName(), false) end
+    if ZexM.SetOtherNuiFramesVisible then ZexM.SetOtherNuiFramesVisible(GetCurrentResourceName(), false) end
     holdLoading(false)
     local stop = GetGameTimer() + 25000
     while s == mine and loading() and GetGameTimer() < stop do Wait(50) end
@@ -1186,7 +1186,7 @@ function checkLater(mine, w, c)
     repeat
       Wait(100)
       if over() then return end
-      state = SixM.GetPlayerOutfitState()
+      state = ZexM.GetPlayerOutfitState()
       undone = undone or state == 'en cours'
       local read = state ~= 'en cours' and (undone or Look.IsChecked() and next(Look.Worn(0)))
     until read or GetGameTimer() - start > (undone and 30000 or CHECK)
@@ -1360,7 +1360,7 @@ function dressPerson(mine)
     local own, plain = {}, {}
     for _, name in ipairs(COVERS[part]) do
       local at = placeOf(name)[2]
-      local theirs, proven = SixM.GetOutfitCatalog(at, true) or '', Proven(Look.Model(), at)
+      local theirs, proven = ZexM.GetOutfitCatalog(at, true) or '', Proven(Look.Model(), at)
       local first
       for _, piece in ipairs(Look.Pieces(at, nil, proven)) do
         local choice = { at, { object = piece.object, variant = piece.variants[1] } }
@@ -1395,7 +1395,7 @@ function dressPerson(mine)
     while not undone and GetGameTimer() < last do
       Wait(50)
       if gone(mine) then return end
-      undone = SixM.GetPlayerOutfitState() == 'en cours' or notOn() ~= nil
+      undone = ZexM.GetPlayerOutfitState() == 'en cours' or notOn() ~= nil
     end
     if undone then Look.Settle() allOn(mine) end
     if gone(mine) then return end
@@ -1452,7 +1452,7 @@ onPage('wear', function(d, mine)
   mine.touched = true
   if not d.try and not d.back then mine.changed = true end
   mine.check = (mine.check or 0) + 1
-  if SixM.GetPlayerOutfitState() == 'en cours' then Look.Settle() end   -- the game is undoing the one before
+  if ZexM.GetPlayerOutfitState() == 'en cours' then Look.Settle() end   -- the game is undoing the one before
   if gone(mine) then return { ok = false } end
   local piece = p and { object = p.object, variant = p.variants[style] or p.variants[1] } or nil
   local set = w.sets[d.set]
@@ -1622,7 +1622,7 @@ onPage('finish', function(_, mine)
     look = { model = o.model, outfit = o.outfit, body = Look.body, partial = o.partial }
     if mine.notTheirs and mine.saved and mine.saved.model == o.model then look.outfit, look.partial, theirs = mine.saved.outfit, nil, true end
   end
-  if not look or look.outfit == '' and type(SixM.ReadPlayerOutfit) == 'function' then look = Look.Read() end
+  if not look or look.outfit == '' and type(ZexM.ReadPlayerOutfit) == 'function' then look = Look.Read() end
   if gone(mine) then return { ok = false } end
   if not look then return { ok = false, text = words.clothes_not_read } end
   if not isAllowed(look.model) and not isOwn(look.model) then return { ok = false, text = words.not_ready } end
@@ -1719,7 +1719,7 @@ RegisterNetEvent('zex_character:survey', function()
     stays()
     if ok then return end
     print(('^1zex_character: %s^7'):format(tostring(problem)))
-    SixM.StopOutfitSurvey()
+    ZexM.StopOutfitSurvey()
     say('error', 8, 'survey_failed')
   end)
 end)
@@ -1762,7 +1762,7 @@ AddEventHandler('onResourceStop', function(resource)
   if resource ~= GetCurrentResourceName() then return end
   letGo()
   showAgain()
-  if Survey.running then SixM.StopOutfitSurvey() end
+  if Survey.running then ZexM.StopOutfitSurvey() end
   Photos.Close(tools, true)
   Photos.CloseSheet()
   if s then s.first = nil DoScreenFadeIn(0) end   -- the server stops this resource too: it has nobody to tell
@@ -1773,7 +1773,7 @@ end)
 
 -- The loading screen may go: the character is ready, or its creation begins.
 local function ready()
-  if held then SixM.ReleaseArrival(NAME) end
+  if held then ZexM.ReleaseArrival(NAME) end
   held = false
 end
 -- The server counts those who enter without their character, and keeps nothing of the person they have meanwhile. Said again
@@ -1934,7 +1934,7 @@ local function begin(switched)
     if d.start then goal = d.start end
   end
   if d.start then
-    if loading() and SixMSetArrivalPoint then SixMSetArrivalPoint(d.start.x, d.start.y, d.start.z, d.start.h or 0.0)
+    if loading() and ZexMSetArrivalPoint then ZexMSetArrivalPoint(d.start.x, d.start.y, d.start.z, d.start.h or 0.0)
     else
       moveTo(d.start, d.start.h or 0.0)
       if turn ~= mine then return end

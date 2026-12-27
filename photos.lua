@@ -1,6 +1,6 @@
 -- The photos of the pieces, for the creation screen. Started by Config.Photos.Command. The server gives them one by one: the
 -- piece, the model, the camera, what to take off (photo_plan.txt). ZexM takes the photo of the game alone
--- (SixM.CaptureGame, only if the player allows it in logs/client.cfg of their launcher), the server keeps it. Nothing is
+-- (ZexM.CaptureGame, only if the player allows it in logs/client.cfg of their launcher), the server keeps it. Nothing is
 -- remembered here: stopped, or the game closed, the same command goes on at the first one missing.
 Photos = { running = false }
 
@@ -17,8 +17,8 @@ local refusesEmpty     -- the game keeps the body: not asked again until the end
 
 -- Returns 'ok', or why not: 'off', 'stopped', 'not_ready', 'busy'. Again during a series: only emptyBody changes.
 local function startSeries(emptyBody)
-  if type(SixM.StartPieceSeries) ~= 'function' or type(SixM.EndPieceSeries) ~= 'function' then return 'ok' end
-  local state = SixM.StartPieceSeries({ emptyBody = emptyBody == true })
+  if type(ZexM.StartPieceSeries) ~= 'function' or type(ZexM.EndPieceSeries) ~= 'function' then return 'ok' end
+  local state = ZexM.StartPieceSeries({ emptyBody = emptyBody == true })
   if state == 'ok' then started, empty = true, emptyBody == true end
   return state
 end
@@ -26,7 +26,7 @@ end
 local function endSeries()
   if not started then return end
   started, empty, refusesEmpty = false, false, nil
-  SixM.EndPieceSeries()
+  ZexM.EndPieceSeries()
 end
 
 -- The studio -----------------------------------------------------------------------------------------
@@ -41,7 +41,7 @@ local function pose(t, mine)
   SetEntityHeading(ped, mine.point.h)
   FreezeEntityPosition(ped, true)
   SetEntityInvincible(ped, true)
-  if SixM.SetPlayerPosed then SixM.SetPlayerPosed(true) end
+  if ZexM.SetPlayerPosed then ZexM.SetPlayerPosed(true) end
   t.putWeaponAway(mine)
 end
 
@@ -109,18 +109,18 @@ function Photos.Close(t, now)
     PauseClock(false)
     NetworkOverrideClockTime(mine.clock[1], mine.clock[2], 0)   -- then ZexM follows the server again
   end
-  if SixM.SetPlayerPosed then SixM.SetPlayerPosed(false) end
+  if ZexM.SetPlayerPosed then ZexM.SetPlayerPosed(false) end
   local ped = PlayerPedId()
   SetEntityInvincible(ped, false)
   FreezeEntityPosition(ped, false)
   if mine.hud then DisplayHud(true) end
   if mine.radar then   -- the player's own choice comes back, not a minimap shown by force
-    if SixM.SetMinimapMode then SixM.SetMinimapMode('player') else DisplayRadar(true) end
+    if ZexM.SetMinimapMode then ZexM.SetMinimapMode('player') else DisplayRadar(true) end
   end
   t.takeWeaponBack(mine)
   if not now then return end
-  if Look.Model() ~= mine.before.model then SixM.SetPlayerModel(mine.before.model) end
-  SixM.SetPlayerOutfit(mine.before.outfit, '', mine.before.model)
+  if Look.Model() ~= mine.before.model then ZexM.SetPlayerModel(mine.before.model) end
+  ZexM.SetPlayerOutfit(mine.before.outfit, '', mine.before.model)
 end
 
 -- One photo ------------------------------------------------------------------------------------------
@@ -137,7 +137,7 @@ end
 local function take(delay)
   for _ = 1, 10 do
     local p = promise.new()
-    SixM.CaptureGame(frame(delay), function(state, image, info) p:resolve({ state = state, image = image, info = info }) end)
+    ZexM.CaptureGame(frame(delay), function(state, image, info) p:resolve({ state = state, image = image, info = info }) end)
     SetTimeout(20000, function() p:resolve({ state = 'unavailable' }) end)
     local r = Citizen.Await(p)
     if r.state ~= 'busy' then return r.state, r.image, type(r.info) == 'table' and r.info or {} end
@@ -148,9 +148,9 @@ end
 
 -- After a stop, ZexM refuses for 5 seconds.
 local function resume()
-  if type(SixM.ResumeGameCapture) ~= 'function' then return true end
+  if type(ZexM.ResumeGameCapture) ~= 'function' then return true end
   local limit = GetGameTimer() + 8000
-  while SixM.ResumeGameCapture() == false do
+  while ZexM.ResumeGameCapture() == false do
     if GetGameTimer() > limit then return false end
     Wait(500)
   end
@@ -401,8 +401,8 @@ local told
 -- Returns the rows of the sheet, if there is one to show. what, only: the words after the command.
 local function run(t, what, only)
   local command = Config.Photos.Command .. (what and what ~= 'redo' and ' ' .. what or '') .. (only and ' ' .. only or '')
-  if type(SixM.CaptureGame) ~= 'function' or type(SixM.CanCaptureGame) ~= 'function' then return t.say('error', 8, 'photos_missing') end
-  if not SixM.CanCaptureGame() then return t.say('error', 15, 'photos_off') end
+  if type(ZexM.CaptureGame) ~= 'function' or type(ZexM.CanCaptureGame) ~= 'function' then return t.say('error', 8, 'photos_missing') end
+  if not ZexM.CanCaptureGame() then return t.say('error', 15, 'photos_off') end
   local model = Look.Model()
   local r = t.ask('photos_look', { model = model }, 90000)
   if not r then return t.say('error', 5, 'no_answer') end

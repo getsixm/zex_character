@@ -30,7 +30,7 @@ function Calls.load(src)
   if not step then ComeBack(src) end
   sessions[src] = step and { identity = not identity, character = true, save = true, first = true } or nil
   local start = not WithZex and not look and not draft and Config.Start or nil
-  if start then SixM.AllowPlayerTeleport(src, start.x, start.y, start.z) end
+  if start then ZexM.AllowPlayerTeleport(src, start.x, start.y, start.z) end
   if look or draft then print(('zex_character: %s (%d): clothes given back at the arrival: %s'):format(GetPlayerName(src) or '?', src, tostring((look or draft).outfit or ''):sub(1, 900))) end
   return { words = Words(), lang = Language(), rules = Rules, zex = WithZex, look = look or draft, start = start,
     step = step, first = step and true or nil, identity = identity, name = fullName(identity) }

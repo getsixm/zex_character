@@ -1,6 +1,6 @@
 -- The pieces really tried on each model, in the game. This is the only place that reads them:
---   proven.txt: a copy of logs/pieces-prouvees.txt, written by the survey of ZexM (SixM.StartOutfitSurvey), for all the players;
---   SixM.GetProvenOutfitPieces: the survey made on this PC, for a model that proven.txt does not know.
+--   proven.txt: a copy of logs/pieces-prouvees.txt, written by the survey of ZexM (ZexM.StartOutfitSurvey), for all the players;
+--   ZexM.GetProvenOutfitPieces: the survey made on this PC, for a model that proven.txt does not know.
 -- A model in neither of them: nothing is left out.
 -- The server only checks the file, when it starts, and says in its console why it is not used.
 local VERSION = '2'
@@ -55,7 +55,7 @@ function Proven(model, place)
   if not models then readFile() end
   local known = models[plain(model)]
   if known then return known[place] or {} end
-  local text = SixM.GetProvenOutfitPieces and SixM.GetProvenOutfitPieces(place)
+  local text = ZexM.GetProvenOutfitPieces and ZexM.GetProvenOutfitPieces(place)
   if type(text) ~= 'string' then return nil end
   local set = {}
   for key in text:gmatch('%x+%s+(%x+)') do if #key == 16 then add(set, key:upper()) end end

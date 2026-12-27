@@ -5,7 +5,7 @@ lua54 'yes'
 
 name 'zex_character'
 description 'Creating the character: identity, person, build, clothes. Kept in the database'
-version '0.8.0'
+version '0.8.1'
 
 dependency 'zex_sql'
 zex_version '0.7'

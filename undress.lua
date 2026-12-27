@@ -50,8 +50,8 @@ local function writeAll(pieces)
   return table.concat(l, ' ')
 end
 local function changes()
-  if type(SixM.GetPlayerOutfitChange) ~= 'function' then return 0, true end
-  local who, count = SixM.GetPlayerOutfitChange()
+  if type(ZexM.GetPlayerOutfitChange) ~= 'function' then return 0, true end
+  local who, count = ZexM.GetPlayerOutfitChange()
   return count, who == nil or who == GetCurrentResourceName() or who == 'zex_inventory'   -- zex_inventory: the bulletproof vest
 end
 local function forgetUniform()
@@ -199,7 +199,7 @@ local function wear(want, worn)
   for _, piece in pairs(want) do pieces[#pieces + 1] = piece.variant .. piece.object end
   for _, piece in pairs(worn) do known[piece.object] = true end
   -- What has no place goes with the rest. Not a bulletproof vest: the list can still have the one that just came off.
-  local vests = want[VEST] and '' or SixM.GetOutfitCatalog(VEST) or ''
+  local vests = want[VEST] and '' or ZexM.GetOutfitCatalog(VEST) or ''
   for piece in (Look.Outfit() or ''):gmatch('%x+') do
     local object = piece:sub(9):upper()
     if not known[object] and not vests:find(object, 1, true) then pieces[#pieces + 1] = piece end
@@ -334,7 +334,7 @@ local function fell(slot, pieces)
   aside, under = copy(kept.aside), kept.under
   -- The real one, if this ZexM finds it: it is what lies there, instead of an object that looks like it.
   local piece = select(2, next(pieces))
-  local object = SixM.GetFallenClothing and SixM.GetFallenClothing(piece.variant .. piece.object, 30.0) or 0
+  local object = ZexM.GetFallenClothing and ZexM.GetFallenClothing(piece.variant .. piece.object, 30.0) or 0
   if object ~= 0 then pcall(function() exports.zex_inventory:ShowFallen('worn_' .. slot, object) end) end
   local l = tools.ask('fell', { slot = slot }, 5000)
   if l and l.left and not gone() then
@@ -344,8 +344,8 @@ local function fell(slot, pieces)
   print(('zex_character: %s fell off%s'):format(slot, l and l.left and '' or ', it is kept as taken off'))
 end
 local function lookForFallen()
-  if GetConvarInt('6m_ramasser_habits', 0) ~= 1 or type(SixM.GetPlayerOutfitChange) ~= 'function' then seen = nil return end
-  if busy or not own or not Look.Can() or not tools.free() or tools.vestBusy() or SixM.GetPlayerOutfitState() == 'en cours' then seen = nil return end
+  if GetConvarInt('6m_ramasser_habits', 0) ~= 1 or type(ZexM.GetPlayerOutfitChange) ~= 'function' then seen = nil return end
+  if busy or not own or not Look.Can() or not tools.free() or tools.vestBusy() or ZexM.GetPlayerOutfitState() == 'en cours' then seen = nil return end
   forgetUniform()
   local worn, count, model = Look.Worn(0), changes(), Look.Model()
   if not next(worn) then return end

@@ -16,14 +16,14 @@ for group, names in pairs(GROUPS) do for _, name in ipairs(names) do groupOf[nam
 for _, p in ipairs(Places) do codeOf[p[1]] = p[2] end
 
 function Survey.Can()
-  return type(SixM.StartOutfitSurvey) == 'function' and type(SixM.GetOutfitSurveyState) == 'function' and type(SixM.StopOutfitSurvey) == 'function'
+  return type(ZexM.StartOutfitSurvey) == 'function' and type(ZexM.GetOutfitSurveyState) == 'function' and type(ZexM.StopOutfitSurvey) == 'function'
 end
 
 -- What ZexM is asked to try: one line for each place, "<place> <group> <the place it needs, or -> <style + piece> …".
 -- One style of each piece is enough.
 local function list(sex)
   local limit = GetGameTimer() + 60000
-  while SixM.GetOutfitPlaces() == '' and GetGameTimer() < limit do Wait(500) end   -- the game is still reading its pieces
+  while ZexM.GetOutfitPlaces() == '' and GetGameTimer() < limit do Wait(500) end   -- the game is still reading its pieces
   local worn, lines = Look.Worn(), {}
   if not next(worn) then return '' end
   Look.FindBodies(worn, sex)
@@ -52,15 +52,15 @@ function Survey.Run(sex, say, stays)
   local text = list(sex)
   if Survey.stop then return say('info', 6, 'survey_stopped', 0, 0) end
   if text == '' then return failed('the game has not read the clothes or the pieces yet') end
-  if not SixM.StartOutfitSurvey(text) then return failed(SixM.GetOutfitSurveyState()) end
+  if not ZexM.StartOutfitSurvey(text) then return failed(ZexM.GetOutfitSurveyState()) end
   local start, told, asked, announced = GetGameTimer(), GetGameTimer(), false, false
   while true do
     Wait(1000)
     if Survey.stop and not asked then
       asked = true
-      SixM.StopOutfitSurvey()
+      ZexM.StopOutfitSurvey()
     end
-    local state = tostring(SixM.GetOutfitSurveyState())
+    local state = tostring(ZexM.GetOutfitSurveyState())
     local word, done, total, worn, refused, silent, seconds = state:match('^(.-) (%d+) (%d+) (%d+) (%d+) (%d+) (%d+)')
     if not word then return failed(state) end
     done, total, worn, refused, silent, seconds = tonumber(done), tonumber(total), tonumber(worn), tonumber(refused), tonumber(silent), tonumber(seconds)
@@ -73,7 +73,7 @@ function Survey.Run(sex, say, stays)
     end
     local now = GetGameTimer()
     if total == 0 and now - start > 30000 then
-      SixM.StopOutfitSurvey()
+      ZexM.StopOutfitSurvey()
       return failed('ZexM did not begin')
     end
     if total > 0 and not asked then

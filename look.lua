@@ -16,17 +16,17 @@ Look.ZoneOrder = { 'chest', 'belly', 'hips', 'legs', 'arms', 'upper_back' }
 Look.Min = -50
 function Look.Max(zone, kind) return zone == 'belly' and kind == 'fat' and 60 or 100 end
 
-function Look.Can() return type(SixM.SetPlayerModel) == 'function' and type(SixM.GetPlayerOutfit) == 'function' end
+function Look.Can() return type(ZexM.SetPlayerModel) == 'function' and type(ZexM.GetPlayerOutfit) == 'function' end
 
--- When the world was loaded, like the time of SixM.HoldArrival: a first start of the game can take ten minutes before.
+-- When the world was loaded, like the time of ZexM.HoldArrival: a first start of the game can take ten minutes before.
 -- Does not wait for the model. After 20 minutes it counts as loaded: every wait has an end.
 Look.World = nil
 CreateThread(function()
   local started = GetGameTimer()
   local function loaded()
-    if not GetIsLoadingScreenActive() and not (SixM.IsLoadingScreenShown and SixM.IsLoadingScreenShown()) then return true end
+    if not GetIsLoadingScreenActive() and not (ZexM.IsLoadingScreenShown and ZexM.IsLoadingScreenShown()) then return true end
     if GetGameTimer() - started > 1200000 then return true end
-    if SixM.IsWorldReady then return SixM.IsWorldReady() == true end
+    if ZexM.IsWorldReady then return ZexM.IsWorldReady() == true end
     local ped = PlayerPedId()   -- an older ZexM
     local p = ped and ped ~= 0 and GetEntityCoords(ped)
     if not p or math.abs(p.x) <= 1.0 and math.abs(p.y) <= 1.0 then return false end
@@ -48,7 +48,7 @@ local function waitFor(ms, f, each)
   end
 end
 
-function Look.Model() return SixM.GetPlayerModel() end
+function Look.Model() return ZexM.GetPlayerModel() end
 
 -- The person. Never changed if it is already the right one: the character would be made again for nothing.
 -- Refused, or the game stays on someone else: asked a second time. Returns true, or false and why: 'refused', or 'slow'
@@ -58,14 +58,14 @@ local REFUSED = 5000
 function Look.SetModel(model, ms, stop)
   for try = 1, 2 do
     if stop and stop() then return false, 'stopped' end
-    if Look.Model() == model and SixM.IsPlayerModelReady() then return true end
+    if Look.Model() == model and ZexM.IsPlayerModelReady() then return true end
     local state = 'refused'
-    if Look.Model() == model or SixM.SetPlayerModel(model) then
+    if Look.Model() == model or ZexM.SetPlayerModel(model) then
       Wait(500)
       local other
       state = waitFor(ms or 25000, function()
         if stop and stop() then return 'stopped' end
-        if not SixM.IsPlayerModelReady() then other = nil return end
+        if not ZexM.IsPlayerModelReady() then other = nil return end
         if Look.Model() == model then return 'done' end
         other = Look.World and (other or GetGameTimer())
         return other and GetGameTimer() - other > REFUSED and 'refused'
@@ -79,13 +79,13 @@ end
 
 -- A model or clothes still on their way: waits for their end, whatever it is.
 function Look.Settle()
-  waitFor(25000, function() return SixM.IsPlayerModelReady() and SixM.GetPlayerOutfitState() ~= 'en cours' end)
+  waitFor(25000, function() return ZexM.IsPlayerModelReady() and ZexM.GetPlayerOutfitState() ~= 'en cours' end)
 end
 
 -- What became of the last request of clothes.
 local function dressed(ms)
   local state = waitFor(ms, function()
-    local s = SixM.GetPlayerOutfitState()
+    local s = ZexM.GetPlayerOutfitState()
     return s ~= 'en cours' and s
   end, 0)   -- at each image: what is chosen is seen at once
   return state == 'faite', state or 'no answer'
@@ -100,10 +100,10 @@ function Look.SetBody(name, value)
   Look.body[name] = value ~= 0 and value or nil
   local v = value / 100
   if kind == 'fat' then
-    SixM.SetPlayerBodyParam(z[1], math.max(0.0, math.min(1.2, v)))
-    SixM.SetPlayerBodyParam(z[2], math.max(0.0, -v))
+    ZexM.SetPlayerBodyParam(z[1], math.max(0.0, math.min(1.2, v)))
+    ZexM.SetPlayerBodyParam(z[2], math.max(0.0, -v))
   elseif kind == 'muscle' then
-    SixM.SetPlayerBodyParam(z[3], math.max(-0.4, math.min(1.2, v)))
+    ZexM.SetPlayerBodyParam(z[3], math.max(-0.4, math.min(1.2, v)))
   end
 end
 
@@ -135,9 +135,9 @@ local original = {}
 local function originalOf(model)
   if not original[model] then
     local worn
-    if type(SixM.ReadPlayerOutfit) == 'function' then
+    if type(ZexM.ReadPlayerOutfit) == 'function' then
       local whole = waitFor(15000, function()
-        local r = SixM.ReadPlayerOutfit()
+        local r = ZexM.ReadPlayerOutfit()
         return type(r) == 'table' and r.complete == true
       end)
       worn = whole and Look.Worn(0)
@@ -157,7 +157,7 @@ local function rightFace(look)
   local place, saved, rest = {}, {}, {}
   for name, at in pairs(FACE) do
     for _, objects in pairs(Fits[at] or {}) do for object in objects:gmatch('%x+') do place[object] = name end end
-    local known = type(SixM.GetOutfitCatalog) == 'function' and SixM.GetOutfitCatalog(at) or ''
+    local known = type(ZexM.GetOutfitCatalog) == 'function' and ZexM.GetOutfitCatalog(at) or ''
     for object in known:gmatch('%x%x%x%x%x%x%x%x(%x%x%x%x%x%x%x%x) [^\n]*') do place[object] = name end
   end
   for object in pairs(HeadOf) do place[object] = 'head' end
@@ -202,7 +202,7 @@ function Look.Apply(look)
   if look.outfit ~= '' then look.outfit = rightFace(look) end
   if look.outfit ~= '' then
     for _ = 1, 2 do   -- the game sometimes refuses the first time, while the character arrives
-      ok = SixM.SetPlayerOutfit(look.outfit, '', look.model)
+      ok = ZexM.SetPlayerOutfit(look.outfit, '', look.model)
       if ok then ok, state = dressed(100000) end
       if ok then break end
       Wait(2000)
@@ -218,9 +218,9 @@ end
 function Look.Read()
   local body = {}
   for name, value in pairs(Look.body) do body[name] = value end
-  if type(SixM.ReadPlayerOutfit) == 'function' then
+  if type(ZexM.ReadPlayerOutfit) == 'function' then
     local now = waitFor(20000, function()
-      local r = SixM.ReadPlayerOutfit()
+      local r = ZexM.ReadPlayerOutfit()
       return type(r) == 'table' and r.complete == true and (r.outfit or '') ~= '' and r
     end)
     return now and { model = Look.Model(), outfit = now.outfit, body = body } or nil
@@ -229,7 +229,7 @@ function Look.Read()
   dressed(20000)
   local last
   local outfit = waitFor(10000, function()   -- twice the same: the game has finished dressing
-    local now = SixM.GetPlayerOutfit()
+    local now = ZexM.GetPlayerOutfit()
     if now and now ~= '' and now == last then return now end
     last = now
     Wait(200)
@@ -248,7 +248,7 @@ local function sameOutfit(a, b)
   return sorted(a) == sorted(b)
 end
 
-function Look.Outfit() return SixM.GetPlayerOutfit() end
+function Look.Outfit() return ZexM.GetPlayerOutfit() end
 
 -- A change that failed half way: everything worn before comes back. Nothing is asked if nothing has changed.
 -- Returns false if it did not come back. stop(): not wanted any more.
@@ -259,7 +259,7 @@ function Look.PutBack(before, stop)
     if stop() then return false end
     local now = Look.Outfit()
     if now and sameOutfit(now, before) then return true end
-    if try < 3 then SixM.SetPlayerOutfit(before, '', Look.Model()) end
+    if try < 3 then ZexM.SetPlayerOutfit(before, '', Look.Model()) end
   end
   print('^3zex_character: the clothes of before did not come back^7')
   return false
@@ -278,7 +278,7 @@ end
 -- Something else was put on, and the game says it went well: another resource dressed them (a uniform). Pieces the game lost
 -- leave their place empty, or ZexM says that it failed.
 function Look.Other(outfit)
-  if SixM.GetPlayerOutfitState() ~= 'faite' then return false end
+  if ZexM.GetPlayerOutfitState() ~= 'faite' then return false end
   local mine = {}
   for piece in outfit:gmatch('%x+') do mine[piece:sub(9):upper()] = true end
   for piece in (Look.Outfit() or ''):gmatch('%x+') do if not mine[piece:sub(9):upper()] then return true end end
@@ -291,8 +291,8 @@ end
 local WATCH = 9000   -- milliseconds
 -- How many changes of clothes were asked, and if the last one is not ours. A ZexM that does not say it: nil.
 local function changes()
-  if type(SixM.GetPlayerOutfitChange) ~= 'function' then return nil end
-  local who, count = SixM.GetPlayerOutfitChange()
+  if type(ZexM.GetPlayerOutfitChange) ~= 'function' then return nil end
+  local who, count = ZexM.GetPlayerOutfitChange()
   return count, who ~= nil and who ~= GetCurrentResourceName()
 end
 -- Is the last change of clothes the one of another resource? An older ZexM does not say it: no.
@@ -314,11 +314,11 @@ function Look.Keep(look, stop)
       if stop() then return end
       if Look.Model() ~= look.model then return false, { 'the person is now ' .. tostring(Look.Model()) }, true end
       if onPurpose() then return false, Look.Missing(look.outfit) or {}, true end
-      local state = SixM.GetPlayerOutfitState()
+      local state = ZexM.GetPlayerOutfitState()
       bad = state ~= 'en cours' and state ~= 'faite'
       if state == 'faite' and GetGameTimer() > again then
         again = GetGameTimer() + 1500
-        local read = type(SixM.ReadPlayerOutfit) ~= 'function' or SixM.ReadPlayerOutfit().complete == true
+        local read = type(ZexM.ReadPlayerOutfit) ~= 'function' or ZexM.ReadPlayerOutfit().complete == true
         missing = read and Look.Missing(look.outfit)
         bad = missing and #missing > 0
         if bad and Look.Other(look.outfit) then return false, missing, true end
@@ -331,9 +331,9 @@ function Look.Keep(look, stop)
     if onPurpose() then return false, missing, true end
     if #missing == 0 then return true end
     if try < 3 then
-      print(('^3zex_character: %d pieces of the clothes went away (%s; %s): asked again: %s^7'):format(#missing, tostring(SixM.GetPlayerOutfitState()),
+      print(('^3zex_character: %d pieces of the clothes went away (%s; %s): asked again: %s^7'):format(#missing, tostring(ZexM.GetPlayerOutfitState()),
         table.concat(missing, ' '), look.outfit))
-      SixM.SetPlayerOutfit(look.outfit, '', look.model)
+      ZexM.SetPlayerOutfit(look.outfit, '', look.model)
       dressed(25000)
     end
   end
@@ -354,7 +354,7 @@ end
 -- The clothes as a whole, to undo a choice that changed several places.
 -- empty: the places that have to be empty after it, 'PLACE PLACE …'.
 function Look.WearAll(outfit, empty)
-  if not SixM.SetPlayerOutfit(outfit, empty or '', Look.Model()) then return false, SixM.GetPlayerOutfitState() end
+  if not ZexM.SetPlayerOutfit(outfit, empty or '', Look.Model()) then return false, ZexM.GetPlayerOutfitState() end
   return dressed(25000)
 end
 
@@ -362,7 +362,7 @@ end
 function Look.Calm(ms)
   local last, same, to = nil, 0, GetGameTimer() + ms
   repeat
-    local now = SixM.GetPlayerOutfitState() ~= 'en cours' and SixM.GetPlayerOutfitPieces() or ''
+    local now = ZexM.GetPlayerOutfitState() ~= 'en cours' and ZexM.GetPlayerOutfitPieces() or ''
     same = now ~= '' and last and sameOutfit(now, last) and same + 1 or 0
     if same >= 2 then return Look.Worn(0) end
     last = now
@@ -375,7 +375,7 @@ function Look.Confirm(place, piece)
   local to, undone = GetGameTimer() + 2000, false
   repeat
     Wait(100)
-    undone = undone or SixM.GetPlayerOutfitState() == 'en cours'
+    undone = undone or ZexM.GetPlayerOutfitState() == 'en cours'
   until undone or GetGameTimer() > to
   if undone then
     local ok, state = dressed(25000)
@@ -400,7 +400,7 @@ end
 -- Worn now: place → { object, variant }. Empty if the game has not read them yet.
 function Look.Worn(ms)
   local worn = {}
-  local text = waitFor(ms or 12000, function() return SixM.GetPlayerOutfitPieces() end) or ''
+  local text = waitFor(ms or 12000, function() return ZexM.GetPlayerOutfitPieces() end) or ''
   for variant, object, place in text:gmatch('(%x%x%x%x%x%x%x%x)(%x%x%x%x%x%x%x%x):(%x+)') do worn[place] = { object = object, variant = variant } end
   return worn
 end
@@ -412,7 +412,7 @@ end
 local whole, known = false, nil
 local total, since = 0, 0
 local function isWhole()
-  if type(SixM.IsOutfitCatalogReady) == 'function' then return SixM.IsOutfitCatalogReady() == true end
+  if type(ZexM.IsOutfitCatalogReady) == 'function' then return ZexM.IsOutfitCatalogReady() == true end
   if not known then
     known = {}
     for _, p in ipairs(Places) do
@@ -424,7 +424,7 @@ local function isWhole()
     end
   end
   local seen, good, all, sum = {}, 0, 0, 0
-  for place, n in SixM.GetOutfitPlaces():gmatch('(%x+) (%d+) %d+') do seen[place] = tonumber(n); sum = sum + seen[place] end
+  for place, n in ZexM.GetOutfitPlaces():gmatch('(%x+) (%d+) %d+') do seen[place] = tonumber(n); sum = sum + seen[place] end
   for place, n in pairs(known) do all, good = all + 1, good + ((seen[place] or 0) >= n * 0.8 and 1 or 0) end
   if good >= all * 0.95 then return true end   -- an update of the game can take a few away
   -- Another version of the game, with other pieces: thousands of them, and not one more for 15 seconds. It is its whole list.
@@ -432,8 +432,8 @@ local function isWhole()
   return sum >= 5000 and GetGameTimer() - since > 15000
 end
 function Look.IsCatalogWhole()
-  if not whole and type(SixM.GetOutfitPlaces) == 'function' then whole = isWhole() end
-  return whole or type(SixM.GetOutfitPlaces) ~= 'function'
+  if not whole and type(ZexM.GetOutfitPlaces) == 'function' then whole = isWhole() end
+  return whole or type(ZexM.GetOutfitPlaces) ~= 'function'
 end
 -- Returns false if it is not whole after ms. stop(): not wanted any more.
 function Look.WaitCatalog(ms, stop)
@@ -453,17 +453,17 @@ CreateThread(function()
     end
     Wait(1000)
   end
-  if type(SixM.GetOutfitPlaces) == 'function' then print(('zex_character: the whole list of pieces is here, %d ms after the start'):format(GetGameTimer() - start)) end
+  if type(ZexM.GetOutfitPlaces) == 'function' then print(('zex_character: the whole list of pieces is here, %d ms after the start'):format(GetGameTimer() - start)) end
 end)
 
 -- true: ZexM answers for a piece once it has read the clothes again, with what the game took off for it. An older one
 -- says "done" before, and can still put the old clothes back.
-function Look.IsChecked() return type(SixM.GetPlayerOutfitResult) == 'function' end
+function Look.IsChecked() return type(ZexM.GetPlayerOutfitResult) == 'function' end
 
 -- How many pieces of each place are known on this person.
 function Look.Places()
   local seen = {}
-  for place, n in (type(SixM.GetOutfitPlaces) == 'function' and SixM.GetOutfitPlaces() or ''):gmatch('(%x+) %d+ (%d+)') do seen[place] = tonumber(n) end
+  for place, n in (type(ZexM.GetOutfitPlaces) == 'function' and ZexM.GetOutfitPlaces() or ''):gmatch('(%x+) %d+ (%d+)') do seen[place] = tonumber(n) end
   return seen
 end
 
@@ -474,7 +474,7 @@ local CUT = { ['90351576'] = true, DE1A40C3 = true, D17AD9AD = true, ['14ED889D'
 function Look.Uncut(piece)
   if not CUT[piece.variant] then return nil end
   local other
-  for variant, object in SixM.GetOutfitCatalog(PANTS):gmatch('(%x%x%x%x%x%x%x%x)(%x%x%x%x%x%x%x%x) [^\n]*') do
+  for variant, object in ZexM.GetOutfitCatalog(PANTS):gmatch('(%x%x%x%x%x%x%x%x)(%x%x%x%x%x%x%x%x) [^\n]*') do
     if object == piece.object and not CUT[variant] and (not other or variant == BASE) then other = variant end
   end
   return other and { object = piece.object, variant = other } or nil
@@ -524,7 +524,7 @@ end
 -- The heads this ZexM can put on now, with their eyes and their teeth: { ['<piece>'] = true }. It refuses the others.
 -- nil: an older ZexM, or nothing to say yet. Then fits.lua says which heads, without Config.HiddenPieces.
 local function ready()
-  local text = type(SixM.GetPlayerHeads) == 'function' and SixM.GetPlayerHeads()
+  local text = type(ZexM.GetPlayerHeads) == 'function' and ZexM.GetPlayerHeads()
   if type(text) ~= 'string' then return nil end
   local set = {}
   for object in text:gmatch('%x+') do if #object == 8 then set[object:upper()] = true end end
@@ -590,11 +590,11 @@ function Look.Pieces(place, worn, proven)
     for _, v in ipairs(p.variants) do if v == variant then return end end
     p.variants[#p.variants + 1] = variant
   end
-  for variant, object in SixM.GetOutfitCatalog(place, true):gmatch('(%x%x%x%x%x%x%x%x)(%x%x%x%x%x%x%x%x) [^\n]*') do add(object, variant) end
+  for variant, object in ZexM.GetOutfitCatalog(place, true):gmatch('(%x%x%x%x%x%x%x%x)(%x%x%x%x%x%x%x%x) [^\n]*') do add(object, variant) end
   local fits = {}
   for object in Look.Fitting(place):gmatch('%x+') do fits[object] = true end
   if next(fits) or proven and next(proven) then   -- the whole place, with its styles
-    for variant, object in SixM.GetOutfitCatalog(place):gmatch('(%x%x%x%x%x%x%x%x)(%x%x%x%x%x%x%x%x) [^\n]*') do
+    for variant, object in ZexM.GetOutfitCatalog(place):gmatch('(%x%x%x%x%x%x%x%x)(%x%x%x%x%x%x%x%x) [^\n]*') do
       if fits[object] or proven and proven[object] then add(object, variant) end
     end
   end
@@ -630,8 +630,8 @@ end
 
 -- One piece, and nothing else. piece: nil to take off. Returns true, or false and why.
 function Look.Wear(place, piece, old)
-  if not SixM.SetPlayerOutfitPiece(place, piece and piece.variant .. piece.object or '', old and old.object or '') then
-    return false, SixM.GetPlayerOutfitState()
+  if not ZexM.SetPlayerOutfitPiece(place, piece and piece.variant .. piece.object or '', old and old.object or '') then
+    return false, ZexM.GetPlayerOutfitState()
   end
   return dressed(25000)
 end

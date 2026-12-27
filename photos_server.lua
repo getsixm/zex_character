@@ -42,7 +42,7 @@ local function freeWeather()
   if not cycle then return end
   local kinds, first = {}, 1
   for kind in cycle:gmatch('[^,;]+') do kinds[#kinds + 1] = kind:match('^%s*(.-)%s*$') end
-  local now = SixM.GetWorldWeather and SixM.GetWorldWeather()
+  local now = ZexM.GetWorldWeather and ZexM.GetWorldWeather()
   for i, kind in ipairs(kinds) do if kind == now then first = i break end end
   local list = {}
   for i = 0, #kinds - 1 do list[#list + 1] = kinds[(first - 1 + i) % #kinds + 1] end   -- starts again from the weather of now

@@ -1,4 +1,4 @@
--- Who each head was seen on, in the game: 'm' a man, 'f' a woman. SixM.GetPlayerHeads says which heads can be put on,
+-- Who each head was seen on, in the game: 'm' a man, 'f' a woman. ZexM.GetPlayerHeads says which heads can be put on,
 -- this says to whom they are offered. A head that is not here is offered to both.
 HeadOf = {
   ['1FFA54DC'] = 'm',
